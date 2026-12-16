@@ -2,18 +2,18 @@
 
 macOS의 창 위에 눈·비·낙엽·벚꽃·비눗방울·색종이·반딧불·별가루를 표시하는 작은 앱입니다. 창의 윗변에 효과가 내려앉고, 창과 바람에 반응합니다. Dock과 메뉴 막대에서 설정을 열 수 있습니다. 회원가입·로그인 없이 사용하며 수동 효과는 인터넷 없이 동작합니다. 선택형 실제 날씨 연동과 업데이트 확인·다운로드에는 인터넷을 사용합니다.
 
-**최신 직접 배포 버전: 1.0.0 · 빌드 15.** 바람 방향에 **가운데(없음)**를 추가해 저장된 세기를 바꾸지 않고 바람을 멈출 수 있습니다. Apple Silicon·Intel 통합 앱과 DMG의 Developer ID 서명·Apple 공증을 마쳐 GitHub에 공개했습니다. 실제 세 모니터의 GUI 검사 78개, 공개 다운로드·Sparkle 버전 판별, 현재 Mac 설치·실행과 기존 설정 보존도 확인했습니다. [1.0.0 변경 안내](docs/releases/1.0.0/RELEASE_NOTES.ko.md) · [검증 상태](docs/releases/1.0.0/VALIDATION.md)
+**최신 직접 배포 버전 1.1.0 · 빌드 20**에는 단축어 동작 네 가지와 모니터별 눈사람 위치 조정을 추가했습니다. macOS 27.3부터 제어 센터와 실시간 현황도 지원합니다. [변경 안내](docs/releases/1.1.0/RELEASE_NOTES.ko.md) · [검증 기록](docs/releases/1.1.0/VALIDATION.md)
 
 Mac 버전의 완성도와 기능을 먼저 다듬은 뒤 Windows로 확장합니다. 현재 Windows 실행 파일은 제공하지 않습니다.
 
-**App Store 전용 1.0.0은 심사 대기 중:** 별도 Sandbox 빌드 15의 검증·Apple 업로드·처리·심사 제출을 완료했습니다. 2026-11-11 제출 확인 시 `WAITING_FOR_REVIEW`였으며 승인 후 수동 출시로 설정했습니다. 스토어 앱은 Sparkle를 제외하고 App Store에서 업데이트합니다. 위의 GitHub 직접 배포 완료가 스토어의 심사 승인·공개 출시를 의미하지는 않습니다. [스토어 구성](docs/APP_STORE.md) · [제출 검증 상태](docs/app-store/1.0.0/VALIDATION.md) · [개인정보 처리방침](docs/PRIVACY.md) · [지원](docs/SUPPORT.md)
+[Mac App Store](https://apps.apple.com/kr/app/id6833310691)에서 설치한 앱은 App Store에서 업데이트합니다. [개인정보 처리방침](docs/PRIVACY.md) · [지원](docs/SUPPORT.md)
 
 ## 주요 기능
 
 - **앱별 표시 제외:** 선택한 앱의 창 안과 창 위의 효과를 숨깁니다. 실행 중인 앱 목록 또는 앱 파일 선택으로 추가하고 언제든 해제할 수 있습니다.
 - **방향과 세기를 따로 조절하는 바람:** 왼쪽·가운데(없음)·오른쪽과 0~100% 세기를 각각 선택합니다. 가운데는 세기를 보존한 채 바람만 멈추고, 방향을 다시 고르면 저장된 세기를 사용합니다.
 - **창과 바람에 반응하는 누적:** 창을 움직이면 가장자리 눈이 조금 흩어지고, 강한 바람에 쌓인 낙엽·벚꽃 일부가 다시 날립니다. 설정에서 이 반응을 끌 수 있습니다.
-- **얇은 빗물 누적 (개발 버전):** 기존 빗줄기는 유지하고 창 위에는 최대 1.5pt의 얇은 물막만 남습니다. 둥근 물방울·튀는 방울·원형 파문은 표시하지 않습니다.
+- **얇은 빗물 누적:** 기존 빗줄기는 유지하고 창 위에는 최대 1.5pt의 얇은 물막만 남습니다. 둥근 물방울·튀는 방울·원형 파문은 표시하지 않습니다.
 - **반딧불·별가루:** 작은 빛이 천천히 움직이고 창 위에 잠시 머물다가 사라집니다.
 - **눈사람 꾸미기:** 모자와 목도리 색을 각각 고르고 크기를 60~150%로 조절합니다. 기존 드래그와 화면별 위치 저장을 유지합니다.
 - **빠른 제어와 시작:** 다른 앱 사용 중에도 단축키로 숨기기·복원, 30분 동안 숨기기, Mac 로그인 시 자동 실행과 시작 시 설정창 표시 옵션을 제공합니다.
@@ -25,17 +25,17 @@ Mac 버전의 완성도와 기능을 먼저 다듬은 뒤 Windows로 확장합�
 
 소스와 배포는 [mindw96/WeatherWeather](https://github.com/mindw96/WeatherWeather) 저장소를 사용합니다. macOS 14 이상용 Apple Silicon·Intel 통합 앱을 제공합니다.
 
-**1.0.0 다운로드:** [DMG](https://github.com/mindw96/WeatherWeather/releases/download/v1.0.0/WindowWeather-1.0.0-macOS-universal.dmg) · [앱만 담은 ZIP](https://github.com/mindw96/WeatherWeather/releases/download/v1.0.0/WindowWeather-1.0.0-macOS-universal.zip) · [릴리스 안내](https://github.com/mindw96/WeatherWeather/releases/tag/v1.0.0). 앱과 DMG 모두 서명·공증된 직접 배포판이며 Sparkle 업데이트 확인을 포함합니다.
+**1.1.0 다운로드** [DMG](https://github.com/mindw96/WeatherWeather/releases/download/v1.1.0/WindowWeather-1.1.0-macOS-universal.dmg) · [앱만 담은 ZIP](https://github.com/mindw96/WeatherWeather/releases/download/v1.1.0/WindowWeather-1.1.0-macOS-universal.zip) · [릴리스 안내](https://github.com/mindw96/WeatherWeather/releases/tag/v1.1.0). 앱과 DMG 모두 서명·공증된 직접 배포판이며 Sparkle 업데이트 확인을 포함합니다.
 
 DMG를 열고 앱을 옆의 `Applications` 폴더로 끌어 옮긴 다음 응용 프로그램 폴더에서 실행해 주세요. ZIP에는 앱 하나만 들어 있습니다. 한국어 환경의 표시 이름은 **쌓임쌓임**, 파일 이름은 `WindowWeather.app`입니다. 설치 후 Finder에서 DMG를 꺼내셔도 됩니다.
 
-0.5.0부터 직접 배포판의 [Sparkle 2.10.1](https://github.com/sparkle-project/Sparkle/releases/tag/2.10.1)이 새 버전을 하루에 한 번 확인합니다. 설정의 **자동 업데이트 확인**에서 끌 수 있고, 설정창·앱 메뉴·메뉴 막대의 **업데이트 확인…**으로 직접 확인할 수 있습니다. 다운로드·설치는 사용자가 선택합니다. 0.5.0 이상 직접 배포판은 앱 안에서 1.0.0 업데이트를 확인할 수 있습니다. 0.4.0 이하에는 업데이터가 없어 직접 설치해야 합니다.
+0.5.0부터 직접 배포판의 [Sparkle 2.10.1](https://github.com/sparkle-project/Sparkle/releases/tag/2.10.1)이 새 버전을 하루에 한 번 확인합니다. 설정의 **자동 업데이트 확인**에서 끌 수 있고, 설정창·앱 메뉴·메뉴 막대의 **업데이트 확인…**으로 직접 확인할 수 있습니다. 다운로드·설치는 사용자가 선택합니다. 0.5.0 이상 직접 배포판은 앱 안에서 1.1.0 업데이트를 확인할 수 있습니다. 0.4.0 이하에는 업데이터가 없어 직접 설치해야 합니다.
 
-`./script/release.sh`는 통합 Release 빌드 → Developer ID 서명 → 앱·DMG 공증 → 티켓 첨부 → Sparkle 업데이트 서명·검증 → 체크섬 생성을 진행합니다. 1.0.0 결과 경로는 `dist/releases/1.0.0/`이며 실제 결과는 [검증 기록](docs/releases/1.0.0/VALIDATION.md)을 따릅니다. 중단 후에는 `--resume`으로 같은 제출을 이어갑니다. [배포 절차](docs/RELEASING.md)
+`./script/release.sh`는 통합 Release 빌드 → Developer ID 서명 → 앱·DMG 공증 → 티켓 첨부 → Sparkle 업데이트 서명·검증 → 체크섬 생성을 진행합니다. 1.1.0 결과 경로는 `dist/releases/1.1.0/`이며 실제 결과는 [검증 기록](docs/releases/1.1.0/VALIDATION.md)을 따릅니다. 중단 후에는 `--resume`으로 같은 제출을 이어갑니다. [배포 절차](docs/RELEASING.md)
 
 ## 개발 버전 실행하기
 
-macOS 14 이상, Swift 5.9 이상이 포함된 Xcode 또는 Command Line Tools가 필요합니다. Sparkle를 처음 받는 빌드에는 인터넷 연결이 필요합니다. 의존성 버전과 체크섬은 고정되어 있습니다.
+앱 실행에는 macOS 14 이상, 소스 빌드에는 Xcode 27.3과 XcodeGen이 필요합니다. Sparkle를 처음 받는 빌드에는 인터넷 연결이 필요합니다.
 
 ```sh
 ./script/build_and_run.sh
@@ -77,7 +77,7 @@ SwiftPM의 중첩 샌드박스가 막히는 경우에만 `WEATHER_DISABLE_SWIFTP
 
 ### 효과와 눈사람
 
-눈·낙엽·벚꽃·색종이는 창 위에 쌓이고, 개발 버전의 비는 얇은 물막으로만 고입니다. 비눗방울은 약 10초, 반딧불은 약 4초, 별가루는 약 8초 창 가장자리에 머물다가 사라집니다. **창과 바람에 쌓인 효과가 반응**을 켜면 창 이동에 눈이 흩어지고 강풍에 정착한 잎·꽃잎이 다시 날립니다.
+눈·낙엽·벚꽃·색종이는 창 위에 쌓이고, 비는 얇은 물막으로만 고입니다. 비눗방울은 약 10초, 반딧불은 약 4초, 별가루는 약 8초 창 가장자리에 머물다가 사라집니다. **창과 바람에 쌓인 효과가 반응**을 켜면 창 이동에 눈이 흩어지고 강풍에 정착한 잎·꽃잎이 다시 날립니다.
 
 **눈사람 표시**는 기본 ON이며 눈 모드에서만 나타납니다. 모자·몸통·팔을 잡아 같은 화면 안에서 이동할 수 있고 화면별 상대 위치를 저장합니다. **눈사람 꾸미기**에서 모자·목도리 색과 크기를 조절합니다. 다른 효과나 일시정지 상태에서는 숨기며, 쌓인 흔적 지우기와는 독립적입니다.
 
@@ -108,7 +108,7 @@ SwiftPM의 중첩 샌드박스가 막히는 경우에만 `WEATHER_DISABLE_SWIFTP
 
 - **WeatherCore:** 플랫폼 창 API와 분리된 여덟 효과의 시뮬레이션, 곡면·가림·누적·화면 간 전달, 전체 화면 정책, 눈사람 위치, 실제 날씨 응답 검증과 전환 규칙입니다.
 - **WeatherApp:** AppKit 투명 오버레이·창 추적, SwiftUI 설정, 단축키·자동 시작, 날씨 통신과 Sparkle 업데이트를 연결합니다. 일반 날씨 패널은 클릭을 통과시키며 눈사람의 보이는 몸체만 드래그 입력을 받습니다. 일반 상태 30Hz·저전력 상태 20Hz로 애니메이션을 갱신합니다.
-- **검증:** 결정적 단위 테스트·오프스크린 그림 검사·네이티브 테스트 창·공개 샘플 API 점검을 구분합니다. [1.0.0 직접 배포 검증](docs/releases/1.0.0/VALIDATION.md)과 [PLAN.md](PLAN.md)에 완료 여부를 기록합니다.
+- **검증:** 결정적 단위 테스트·오프스크린 그림 검사·네이티브 테스트 창·공개 샘플 API 점검을 구분합니다. [1.1.0 직접 배포 검증](docs/releases/1.1.0/VALIDATION.md)과 [PLAN.md](PLAN.md)에 완료 여부를 기록합니다.
 
 실제 입력·다양한 앱의 겹침·Mission Control·Spaces·전체 화면·모니터 배율 조합·잠자기 복귀는 별도 실사용 확인 대상입니다. API의 한 번 성공이나 테스트 이미지가 모든 데스크톱 환경의 동작을 보장하지 않습니다. Dock 위 적설과 번개는 포함하지 않습니다.
 

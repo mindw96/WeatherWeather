@@ -1,0 +1,4 @@
+b4fb2486b208b0bf3ecbfc58408581cca68556be83f3051df0f0928b9b7d1ccc  WindowWeather-1.1.0-macOS-universal.zip
+b4fb2486b208b0bf3ecbfc58408581cca68556be83f3051df0f0928b9b7d1ccc  WindowWeather-1.1.0-update.zip
+496e06bb4abeccb1855d1d7c1446cd15fb55a19bbb0df9e946700413006cdd2c  appcast.xml
+276be115cbacdb8989a61bdf135500f9ff720c5e2b2950110c6710c2147a8c80  WindowWeather-1.1.0-macOS-universal.dmg
