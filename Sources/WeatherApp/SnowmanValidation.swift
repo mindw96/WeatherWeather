@@ -155,6 +155,12 @@ enum SnowmanValidation {
         checks["snowmanScaleIsBoundedAndFinite"] = [0.1, 0.6, 1.0, 1.5, 8, Double.nan].allSatisfy { scale in
             bounds.allSatisfy { $0.contains(SnowmanRenderer.frame(in: $0, appearance: SnowmanAppearance(scale: scale))) }
         }
+        checks["snowmanMapRespectsAppKitVerticalAxis"] = bounds.allSatisfy { rect in
+            let size = rect.size
+            return SnowmanMap.position(at: .zero, in: size) == SnowmanPosition(x: 0, y: 1)
+                && SnowmanMap.position(at: CGPoint(x: size.width, y: size.height), in: size) == SnowmanPosition(x: 1, y: 0)
+        }
+        checks["snowmanMapRejectsEmptyArea"] = SnowmanMap.position(at: .zero, in: .zero) == nil
     }
 
     /// Native view methods are invoked directly on an unshown panel. This tests
@@ -223,6 +229,32 @@ enum SnowmanValidation {
         checks["snowmanCustomizedSizeAndPositionRestoreTogether"] = resizedRestore.panel.frame == overlay.panel.frame
             && resizedRestore.view.snowmanAppearance == preferences.snowmanAppearance
         resizedRestore.close()
+
+        let key = SnowmanOverlay.positionKey(for: screen)
+        preferences.setSnowmanPosition(.init(x: 0.5, y: 0.5), for: key)
+        overlay.applySavedPosition()
+        let centered = overlay.panel.frame
+        checks["snowmanMapMovesExistingPanel"] = abs(centered.midX - screen.frame.midX) <= 0.5
+            && abs(centered.midY - screen.frame.midY) <= 0.5
+        overlay.view.hiddenRect = overlay.view.bounds
+        overlay.setDirectEditing(true)
+        checks["snowmanCoveredPanelCannotEnterDirectEdit"] = !overlay.view.directEditing
+        overlay.view.hiddenRect = nil
+        overlay.setDirectEditing(true)
+        overlay.beginDrag(at: .zero)
+        overlay.drag(to: CGPoint(x: 32, y: -32))
+        overlay.updateHitTesting()
+        checks["snowmanTouchDragDoesNotNeedPressedMouseButton"] = overlay.view.directEditing
+            && overlay.isDragging && overlay.panel.frame != centered
+        overlay.setDirectEditing(false)
+        checks["snowmanTouchCancelRestoresOriginalPosition"] = overlay.panel.frame == centered
+            && !overlay.view.directEditing && !overlay.isDragging && overlay.panel.ignoresMouseEvents
+            && preferences.snowmanPosition(for: key) == SnowmanPosition(x: 0.5, y: 0.5)
+        preferences.editingSnowmanDisplayID = key
+        overlay.setDirectEditing(true)
+        overlay.update(running: true, mode: .rain, enabled: true, hiddenWindow: nil, appearance: preferences.snowmanAppearance)
+        checks["snowmanChangingEffectStopsDirectEdit"] = preferences.editingSnowmanDisplayID == nil
+            && !overlay.view.directEditing && overlay.panel.ignoresMouseEvents
         checks["snowmanPanelFixtureRemainsUnshown"] = !overlay.panel.isVisible
     }
 

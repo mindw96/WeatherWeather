@@ -103,19 +103,7 @@ public struct Pile: Equatable, Sendable {
 
     /// Drawing and swept collisions use the same sampled, rounded upper edge.
     public func baselineY(at localX: Double) -> Double {
-        guard cornerRadius > 0, cornerRadius.isFinite, width > 0, width.isFinite,
-              heights.count > 1, localX.isFinite else { return y }
-        let radius = min(cornerRadius, width / 2)
-        let spacing = width / Double(heights.count - 1)
-        let position = min(max(localX / width, 0), 1) * Double(heights.count - 1)
-        let lower = Int(position), upper = min(lower + 1, heights.count - 1)
-        func offset(_ bin: Int) -> Double {
-            let x = Double(bin) * spacing
-            let distance = max(0, radius - min(x, width - x))
-            return radius - sqrt(max(0, radius * radius - distance * distance))
-        }
-        let fraction = position - Double(lower)
-        return y + offset(lower) * (1 - fraction) + offset(upper) * fraction
+        y + UpperEdge(width: width, radius: cornerRadius, count: heights.count).offset(at: localX)
     }
 
     public func height(at localX: Double) -> Double {
@@ -167,6 +155,7 @@ public final class WeatherSimulation {
     public static let maximumBubbleHeight = 10.0
     public static let maximumConfettiHeight = 8.0
     public static let maximumSettledParticles = 1_200
+    private static let fireflyDescentSpeed = 16.0
 
     public var mode: WeatherMode = .snow {
         didSet { if oldValue != mode { reset() } }
@@ -228,7 +217,7 @@ public final class WeatherSimulation {
         }
         let previous = Dictionary(uniqueKeysWithValues: piles.map { ($0.surfaceID, $0) })
         piles = surfaces.map { surface in
-            let count = min(2_048, max(2, Int(ceil(surface.width / (surface.cornerRadius > 0 ? 2 : 6))) + 1))
+            let count = UpperEdge.sampleCount(width: surface.width, radius: surface.cornerRadius)
             let old = previous[surface.id]
             let heights: [Double]
             if let old, old.width == surface.width, old.heights.count == count {
@@ -441,7 +430,7 @@ public final class WeatherSimulation {
                 particle.rotation += (particle.angularVelocity + sin(elapsed * 3 + particle.phase) * 0.6) * dt
             case .fireflies:
                 particle.vx = breeze * 35 + sin(elapsed * 1.2 + particle.phase) * 23
-                particle.vy = 16 + sin(elapsed * 1.6 + particle.phase) * 13
+                particle.vy = Self.fireflyDescentSpeed + sin(elapsed * 1.6 + particle.phase) * 13
                 particle.opacity = 0.35 + 0.6 * pow((sin(elapsed * 2.2 + particle.phase) + 1) / 2, 2)
             case .stardust:
                 particle.vx = breeze * 55 + sin(elapsed + particle.phase) * 12
@@ -485,12 +474,14 @@ public final class WeatherSimulation {
     private func spawnParticle(wind: Double) {
         if mode.isGlowing {
             let firefly = mode == .fireflies
+            // Allow time to enter above the screen, drift to its bottom, and rest there.
+            let lifetime = firefly ? max(60, height / Self.fireflyDescentSpeed + 8) : 60
             particles.append(Particle(
                 x: random.between(-15, width + 15), y: random.between(-20, -3),
                 vx: wind * (firefly ? 35 : 55), vy: random.between(firefly ? 8 : 24, firefly ? 22 : 48),
                 size: random.between(firefly ? 2 : 3, firefly ? 3.6 : 6), opacity: 0.8,
                 rotation: random.between(-Double.pi, Double.pi), angularVelocity: random.between(-0.7, 0.7),
-                variant: Int(random.between(0, 3)), phase: random.between(0, Double.pi * 2), life: 60))
+                variant: Int(random.between(0, 3)), phase: random.between(0, Double.pi * 2), life: lifetime))
             return
         }
         if mode == .bubbles || mode == .confetti {

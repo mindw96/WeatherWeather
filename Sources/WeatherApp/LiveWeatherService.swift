@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import Combine
 import WeatherCore
 
@@ -14,6 +18,7 @@ final class LiveWeatherService: ObservableObject {
 
     private let networkEnabled: Bool
     private let session: URLSession
+    private let defaults: UserDefaults?
     private let now: () -> Date
     private let automaticallyPolls: Bool
     private let onMode: (WeatherMode) -> Void
@@ -29,12 +34,15 @@ final class LiveWeatherService: ObservableObject {
     private var weatherTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
     private var timer: Timer?
-    private var wakeObserver: AnyCancellable?
+    private var manualTimer: Timer?
+    private var clockObserver: AnyCancellable?
 
     init(networkEnabled: Bool = true, session: URLSession? = nil,
          now: @escaping () -> Date = Date.init, automaticallyPolls: Bool = true,
+         defaults: UserDefaults? = nil,
          onMode: @escaping (WeatherMode) -> Void) {
         self.networkEnabled = networkEnabled
+        self.defaults = defaults
         if let session { self.session = session }
         else {
             let configuration = URLSessionConfiguration.ephemeral
@@ -47,14 +55,24 @@ final class LiveWeatherService: ObservableObject {
         self.now = now
         self.automaticallyPolls = automaticallyPolls
         self.onMode = onMode
-        wakeObserver = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+#if os(macOS)
+        let wake = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+#else
+        let wake = NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+            .merge(with: NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification))
+#endif
+        clockObserver = wake
+            .merge(with: NotificationCenter.default.publisher(for: .NSSystemClockDidChange))
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in Task { @MainActor in self?.tick() } }
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.tick(); self?.scheduleManualEnd() }
+            }
     }
 
     func configure(enabled: Bool, city: WeatherCity?, fallback: WeatherMode) {
         let validCity = city.flatMap { $0.isValid ? $0 : nil }
-        let changed = self.enabled != enabled || self.city != validCity
+        let firstConfiguration = generation == 0
+        let changed = firstConfiguration || self.enabled != enabled || self.city != validCity
         self.fallback = fallback
         guard changed else { evaluate(); return }
         generation += 1
@@ -66,7 +84,16 @@ final class LiveWeatherService: ObservableObject {
         self.city = validCity
         snapshot = nil; lastUpdated = nil; lastAttempt = nil; lastError = nil
         searchResults = []; searchError = nil
-        manualUntil = nil; lastAppliedMode = nil
+        lastAppliedMode = nil
+        let saved = defaults?.dictionary(forKey: "manualWeatherOverride")
+        if firstConfiguration, enabled, let validCity, saved?["cityID"] as? Int == validCity.id,
+           let end = saved?["until"] as? Date, end > now() {
+            // Preferences already restored the manually selected effect.
+            manualUntil = end
+            scheduleManualEnd()
+        } else {
+            clearManualOverride()
+        }
         isFetching = false; isSearching = false
         evaluate()
         guard enabled, validCity != nil, networkEnabled else { return }
@@ -83,16 +110,36 @@ final class LiveWeatherService: ObservableObject {
 
     /// Call after applying a choice from the weather buttons or menu.
     func manuallySelected(_ mode: WeatherMode) {
-        guard enabled else { return }
-        manualUntil = now().addingTimeInterval(LiveWeatherPolicy.manualOverrideDuration)
+        guard enabled, let city else { return }
+        let end = now().addingTimeInterval(LiveWeatherPolicy.manualOverrideDuration)
+        manualUntil = end
+        defaults?.set(["cityID": city.id, "until": end], forKey: "manualWeatherOverride")
+        scheduleManualEnd()
         lastAppliedMode = mode
         evaluate()
     }
 
     func resumeAutomatic() {
-        manualUntil = nil
+        clearManualOverride()
         evaluate()
         refresh(force: true)
+    }
+
+    private func clearManualOverride() {
+        manualTimer?.invalidate()
+        manualTimer = nil
+        manualUntil = nil
+        defaults?.removeObject(forKey: "manualWeatherOverride")
+    }
+
+    private func scheduleManualEnd() {
+        manualTimer?.invalidate()
+        guard automaticallyPolls, let end = manualUntil else { return }
+        let timer = Timer(timeInterval: max(0, end.timeIntervalSince(now())), repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.evaluate(); self?.scheduleManualEnd() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        manualTimer = timer
     }
 
     func refresh(force: Bool = false) {
@@ -178,11 +225,11 @@ final class LiveWeatherService: ObservableObject {
     }
 
     private func evaluate() {
+        let time = now()
+        if let until = manualUntil, until <= time { clearManualOverride() }
         guard enabled else { status = "자동 날씨 연동이 꺼져 있어요."; return }
         guard city != nil else { status = "연동할 도시를 선택해 주세요."; return }
         guard networkEnabled else { status = "검증 실행에서는 날씨에 연결하지 않습니다."; return }
-        let time = now()
-        if let until = manualUntil, until <= time { manualUntil = nil }
         if let mode = LiveWeatherPolicy.mode(snapshot: snapshot, fallback: fallback, now: time, manualUntil: manualUntil),
            mode != lastAppliedMode {
             lastAppliedMode = mode
@@ -223,6 +270,7 @@ final class LiveWeatherService: ObservableObject {
 
     deinit {
         timer?.invalidate()
+        manualTimer?.invalidate()
         weatherTask?.cancel()
         searchTask?.cancel()
     }

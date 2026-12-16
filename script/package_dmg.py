@@ -118,7 +118,8 @@ def main():
             run('/usr/bin/ditto', '--norsrc', '--noextattr', app, staged_app)
             (payload / 'Applications').symlink_to('/Applications')
             # Legacy releases omitted our notice from Resources; preserve their sealed bundles.
-            if not (staged_app / 'Contents/Resources/LICENSE.txt').is_file():
+            resources = staged_app / 'Contents/Resources'
+            if not any((resources / name).is_file() for name in ('LICENSE', 'LICENSE.txt')):
                 shutil.copyfile(ROOT / 'LICENSE', payload / '.LICENSE.txt')
             if validate_app(staged_app, results) != (app_cdhash, executable_hash):
                 raise RuntimeError('The staged app differs from the input app.')

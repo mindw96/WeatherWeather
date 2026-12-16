@@ -1,0 +1,14 @@
+# Keep the Store project independent of Sparkle, including at dependency resolution.
+include: [project.yml]
+name: WindowWeatherDirect
+targets:
+  WindowWeather:
+    dependencies:
+      - framework: ${WEATHER_SPARKLE_XCFRAMEWORK}
+        embed: false
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited)"
+        ENABLE_APP_SANDBOX: NO
+        CODE_SIGN_ENTITLEMENTS: ""
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"

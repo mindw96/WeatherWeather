@@ -5,7 +5,8 @@ import WeatherCore
 final class OverlayController {
     struct Display {
         let id: String
-        let screen: NSScreen
+        var screen: NSScreen
+        let frame: CGRect
         let panel: WeatherPanel
         let view: WeatherView
         let snowman: SnowmanOverlay
@@ -40,6 +41,12 @@ final class OverlayController {
         }.store(in: &subscriptions)
         preferences.$snowmanAppearance.dropFirst().receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshSnowmen() }.store(in: &subscriptions)
+        preferences.$editingSnowmanDisplayID.dropFirst().receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshSnowmen() }.store(in: &subscriptions)
+        preferences.$snowmanPositions.dropFirst().receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.displays.forEach { $0.snowman.applySavedPosition() }
+            }.store(in: &subscriptions)
         preferences.$excludedApplications.dropFirst().receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshSurfaces() }.store(in: &subscriptions)
         preferences.$paused.sink { [weak self] paused in self?.setRunning(!paused) }.store(in: &subscriptions)
@@ -88,14 +95,21 @@ final class OverlayController {
             })
         }
         workspaceObservers.append(center.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.displays.forEach { $0.view.simulation.clearAccumulation() }
-            self?.refreshSurfaces()
+            if self?.preferences.editingSnowmanDisplayID != nil { self?.preferences.editingSnowmanDisplayID = nil }
+            self?.refreshSurfaces(spaceChanged: true)
         })
     }
 
     func rebuildDisplays() {
-        displays.forEach { $0.snowman.close(); $0.panel.close() }
+        if preferences.editingSnowmanDisplayID != nil { preferences.editingSnowmanDisplayID = nil }
+        var previous = displays
         displays = NSScreen.screens.enumerated().map { index, screen in
+            let id = DisplayIdentity.key(for: screen)
+            if let match = previous.firstIndex(where: { $0.id == id && $0.frame == screen.frame }) {
+                var display = previous.remove(at: match)
+                display.screen = screen
+                return display
+            }
             let panel = WeatherPanel(screen: screen)
             let view = WeatherView(frame: NSRect(origin: .zero, size: screen.frame.size), seed: UInt64(index + 2026))
             view.simulation.mode = preferences.mode
@@ -106,14 +120,15 @@ final class OverlayController {
             view.showSnowman = false // Dedicated panel handles desktop dragging.
             panel.contentView = view
             panel.setFrame(screen.frame, display: false)
-            return Display(id: DisplayIdentity.key(for: screen), screen: screen, panel: panel, view: view,
+            return Display(id: id, screen: screen, frame: screen.frame, panel: panel, view: view,
                            snowman: SnowmanOverlay(screen: screen, preferences: preferences))
         }
-        refreshSurfaces()
+        previous.forEach { $0.snowman.close(); $0.panel.close() }
         setRunning(!preferences.paused)
+        if animationTimer == nil { refreshSurfaces() }
     }
 
-    func refreshSurfaces(running: Bool? = nil) {
+    func refreshSurfaces(running: Bool? = nil, spaceChanged: Bool = false) {
         let active = displays.filter { preferences.isDisplayEnabled($0.id) }
         guard !active.isEmpty else {
             if preferences.detectedWindows != 0 { preferences.detectedWindows = 0 }
@@ -139,6 +154,7 @@ final class OverlayController {
                 return window
             }
             detectedWindowIDs.formUnion(local.map(\.id))
+            if spaceChanged { Self.resetFloorIfWindowsChanged(in: display.view, to: local) }
             display.view.windowGeometry = local
             display.view.hiddenWindows = local.filter { $0.ownerProcessID.map(excludedPIDs.contains) ?? false }
             // Visibility only: leave collisions and existing piles intact so a
@@ -153,6 +169,14 @@ final class OverlayController {
         }
         if preferences.detectedWindows != detectedWindowIDs.count { preferences.detectedWindows = detectedWindowIDs.count }
         refreshSnowmen(running: running)
+    }
+
+    // AppKit announces a Space switch globally. Only reset a display's floor when
+    // its visible window identities changed. setSurfaces handles departed windows.
+    static func resetFloorIfWindowsChanged(in view: WeatherView, to windows: [WindowGeometry]) {
+        guard Set(view.windowGeometry.map(\.id)) != Set(windows.map(\.id)) else { return }
+        let simulation = view.simulation
+        simulation.setSurfaces(simulation.surfaces.filter { $0.id != 0 })
     }
 
     private func refreshSnowmen(running: Bool? = nil) {

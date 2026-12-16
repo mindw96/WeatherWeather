@@ -199,6 +199,11 @@ enum Validation {
     private static func checkControllerAccess(delegate: AppDelegate,
                                               completion: @escaping ([String: Bool]) -> Void) {
         let settingsAction = #selector(AppDelegate.showSettings)
+        func preview(in view: NSView?) -> PreviewWeatherView? {
+            guard let view else { return nil }
+            if let preview = view as? PreviewWeatherView { return preview }
+            return view.subviews.lazy.compactMap { preview(in: $0) }.first
+        }
         func settingsItem(in menu: NSMenu?) -> NSMenuItem? {
             guard let menu else { return nil }
             for item in menu.items {
@@ -231,6 +236,8 @@ enum Validation {
                 return
             }
             checks["applicationMenuOpensController"] = appActionSent && controller.isVisible
+            let settingsPreview = preview(in: controller.contentView)
+            checks["settingsPreviewAnimatesWhenVisible"] = settingsPreview?.animationTimer?.isValid == true
             controller.close()
             let statusActionSent = invoke(statusItem)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -240,18 +247,22 @@ enum Validation {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                     checks["closedControllerKeepsWeatherRunning"] = !controller.isVisible
                         && (delegate.overlays?.displays.allSatisfy { $0.panel.isVisible } ?? false)
+                    checks["closedSettingsPreviewStopsTimer"] = settingsPreview != nil && settingsPreview?.animationTimer == nil
                     let dockActionSent = invoke(dockItem)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                         checks["dockMenuReopensController"] = dockActionSent && controller.isVisible
                             && delegate.settingsWindow === controller
+                        checks["reopenedSettingsPreviewResumesTimer"] = settingsPreview?.animationTimer?.isValid == true
                         controller.miniaturize(nil)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                             let wasMiniaturized = controller.isMiniaturized
+                            checks["minimizedSettingsPreviewStopsTimer"] = settingsPreview != nil && settingsPreview?.animationTimer == nil
                             let handled = delegate.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                                 checks["dockReopenRestoresMinimizedController"] = wasMiniaturized && handled
                                     && !controller.isMiniaturized && controller.isVisible
                                     && delegate.settingsWindow === controller
+                                checks["restoredSettingsPreviewResumesTimer"] = settingsPreview?.animationTimer?.isValid == true
                                 checks["controllerIsKeyAfterReopen"] = controller.isKeyWindow
                                 checks["controllerVisibleOnConnectedDisplay"] = NSScreen.screens.contains {
                                     $0.visibleFrame.intersects(controller.frame)
@@ -264,8 +275,22 @@ enum Validation {
                                     "wasMiniaturized": wasMiniaturized,
                                     "note": "AppKit menu-action dispatch and reopen callbacks; physical Dock/menu-bar clicks are not injected."
                                 ]
-                                controller.close()
-                                completion(checks)
+                                let cover = NSWindow(contentRect: controller.frame.insetBy(dx: -30, dy: -30),
+                                                     styleMask: .borderless, backing: .buffered, defer: false)
+                                cover.isReleasedWhenClosed = false
+                                cover.backgroundColor = .windowBackgroundColor
+                                cover.level = .floating
+                                cover.orderFrontRegardless()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                                    checks["coveredSettingsPreviewStopsTimer"] = !controller.occlusionState.contains(.visible)
+                                        && settingsPreview != nil && settingsPreview?.animationTimer == nil
+                                    cover.close()
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                                        checks["uncoveredSettingsPreviewResumesTimer"] = settingsPreview?.animationTimer?.isValid == true
+                                        controller.close()
+                                        completion(checks)
+                                    }
+                                }
                             }
                         }
                     }

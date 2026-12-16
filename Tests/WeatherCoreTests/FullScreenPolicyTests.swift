@@ -97,4 +97,37 @@ final class FullScreenPolicyTests: XCTestCase {
         XCTAssertEqual(invalid.surfaces(for: []).map(\.id), [0])
         XCTAssertTrue(FullScreenPolicy(width: .infinity, height: 900).surfaces(for: []).isEmpty)
     }
+
+    func testVerticallyAdjacentDisplayOwnsOnlyTheVisiblePartsOfTheCurvedEdge() throws {
+        let lower = FullScreenPolicy(width: 400, height: 300)
+        let crossing = WindowGeometry(id: 3, x: 40, y: -8, width: 160, height: 130, cornerRadius: 16)
+        let simulation = WeatherSimulation(width: 400, height: 300)
+        simulation.setSurfaces(lower.surfaces(for: [crossing]))
+        for x in [41.0, 199.0] {
+            let hit = try XCTUnwrap(simulation.firstCollision(fromX: x, y: 0, toX: x, y: 12))
+            XCTAssertEqual(simulation.piles[hit.pileIndex].surfaceID, crossing.id)
+            XCTAssertGreaterThan(hit.y, 0)
+        }
+        XCTAssertNil(simulation.firstCollision(fromX: 100, y: -15, toX: 100, y: 12))
+        var outside = crossing
+        outside.y = -16
+        XCTAssertEqual(lower.surfaces(for: [outside]).map(\.id), [0])
+    }
+
+    func testUpperDisplayDoesNotCatchTheCornersOwnedByLowerDisplay() throws {
+        let upper = FullScreenPolicy(width: 400, height: 300)
+        let crossing = WindowGeometry(id: 3, x: 40, y: 292, width: 160, height: 130, cornerRadius: 16)
+        let surface = try XCTUnwrap(upper.surfaces(for: [crossing]).first { $0.id == crossing.id })
+        XCTAssertEqual(surface.segments.count, 1)
+        XCTAssertGreaterThan(surface.segments[0].minX, 2)
+        XCTAssertLessThan(surface.segments[0].maxX, 158)
+    }
+
+    func testForegroundOccludesEnabledFullScreenSurfaceAtItsActualInset() {
+        let front = WindowGeometry(id: 2, x: 100, y: 8, width: 160, height: 100)
+        let full = WindowGeometry(id: 1, x: 0, y: 0, width: 1_440, height: 900)
+        let surfaces = policy.surfaces(for: [front, full], accumulateOnFullScreen: true)
+        XCTAssertEqual(surfaces.first { $0.id == full.id }?.segments,
+                       [.init(minX: 0, maxX: 100), .init(minX: 260, maxX: 1_440)])
+    }
 }

@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 
 enum SnowmanColor: String, Codable, CaseIterable {
     case navy, teal, red, plum, gold
@@ -13,13 +17,13 @@ enum SnowmanColor: String, Codable, CaseIterable {
         }
     }
 
-    var color: NSColor {
+    var color: DrawingColor {
         switch self {
-        case .navy: return NSColor(calibratedRed: 0.14, green: 0.22, blue: 0.31, alpha: 1)
-        case .teal: return NSColor(calibratedRed: 0.10, green: 0.59, blue: 0.60, alpha: 1)
-        case .red: return NSColor(calibratedRed: 0.78, green: 0.22, blue: 0.26, alpha: 1)
-        case .plum: return NSColor(calibratedRed: 0.52, green: 0.29, blue: 0.61, alpha: 1)
-        case .gold: return NSColor(calibratedRed: 0.86, green: 0.59, blue: 0.15, alpha: 1)
+        case .navy: return DrawingColor(calibratedRed: 0.14, green: 0.22, blue: 0.31, alpha: 1)
+        case .teal: return DrawingColor(calibratedRed: 0.10, green: 0.59, blue: 0.60, alpha: 1)
+        case .red: return DrawingColor(calibratedRed: 0.78, green: 0.22, blue: 0.26, alpha: 1)
+        case .plum: return DrawingColor(calibratedRed: 0.52, green: 0.29, blue: 0.61, alpha: 1)
+        case .gold: return DrawingColor(calibratedRed: 0.86, green: 0.59, blue: 0.15, alpha: 1)
         }
     }
 }
@@ -244,6 +248,6 @@ enum SnowmanRenderer {
     }
 
     private static func color(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat, _ alpha: CGFloat = 1) -> CGColor {
-        NSColor(calibratedRed: red, green: green, blue: blue, alpha: alpha).cgColor
+        DrawingColor(calibratedRed: red, green: green, blue: blue, alpha: alpha).cgColor
     }
 }

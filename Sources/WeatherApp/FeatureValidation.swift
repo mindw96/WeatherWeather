@@ -44,13 +44,27 @@ enum FeatureValidation {
             && Preferences(defaults: defaults).fairWeatherMode == .stardust
         settings.weatherCity = nil
         checks["cityCanBeRemoved"] = Preferences(defaults: defaults).weatherCity == nil
-        settings.pause(for: 0.03)
-        checks["timedPauseHidesEffects"] = settings.paused && settings.pauseUntil != nil
-        RunLoop.main.run(until: Date().addingTimeInterval(0.06))
-        checks["timedPauseResumes"] = !settings.paused && settings.pauseUntil == nil
+        do {
+            let firstLaunch = Preferences(defaults: defaults)
+            firstLaunch.pause(for: 0.12)
+            checks["timedPauseHidesEffects"] = firstLaunch.paused && firstLaunch.pauseUntil != nil
+        }
+        let relaunched = Preferences(defaults: defaults)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.20))
+        checks["timedPauseResumes"] = !relaunched.paused && relaunched.pauseUntil == nil
+            && defaults.object(forKey: "pauseUntil") == nil
         settings.pause(for: 30)
+        let originalEnd = settings.pauseUntil
+        let resumedSettings = Preferences(defaults: defaults)
+        checks["timedPauseRestoresOriginalEnd"] = resumedSettings.paused && resumedSettings.pauseUntil == originalEnd
+        resumedSettings.paused = false
+        checks["resumedPauseStaysCancelledAfterRelaunch"] = !Preferences(defaults: defaults).paused
         settings.paused = false
         checks["manualResumeCancelsTimer"] = settings.pauseUntil == nil
+        defaults.set(Date(timeIntervalSinceNow: -30), forKey: "pauseUntil")
+        let expired = Preferences(defaults: defaults)
+        checks["expiredPauseIsClearedOnLaunch"] = !expired.paused && expired.pauseUntil == nil
+            && defaults.object(forKey: "pauseUntil") == nil
         defaults.set(Double.nan, forKey: "windStrength")
         checks["invalidSavedWindIsFinite"] = Preferences(defaults: defaults).effectiveWind.isFinite
         defaults.set(Double.nan, forKey: "windDirection")
@@ -64,6 +78,40 @@ enum FeatureValidation {
         service.search("Seoul")
         service.refresh(force: true)
         checks["validationCannotStartWeatherNetwork"] = !service.isFetching && !service.isSearching && service.lastUpdated == nil
+        // Exercise the command router in isolation without creating Live Activities.
+        let commands = WeatherActions(preferences: settings, weather: service, systemActivities: false)
+        checks["liveActivitiesAreOptIn"] = !settings.showsLiveActivity
+        settings.showsLiveActivity = true
+        checks["activityPreferenceSurvivesReload"] = Preferences(defaults: defaults).showsLiveActivity
+        checks["eightCommandChoicesMatchModes"] = WeatherChoice.allCases.map(\.rawValue) == WeatherMode.allCases.map(\.rawValue)
+        service.configure(enabled: false, city: nil, fallback: .snow)
+        do {
+            try commands.perform(.automatic)
+            checks["commandNeedsWeatherConsent"] = false
+        } catch WeatherCommandError.automaticUnavailable {
+            checks["commandNeedsWeatherConsent"] = !settings.liveWeatherEnabled
+        } catch { checks["commandNeedsWeatherConsent"] = false }
+        do {
+            for choice in WeatherChoice.allCases {
+                let status = try commands.perform(.choose(choice))
+                checks["commandChooses" + choice.rawValue] = status.mode == choice && status.manualUntil == nil
+            }
+            settings.liveWeatherEnabled = true
+            settings.weatherCity = city
+            service.configure(enabled: true, city: city, fallback: .snow)
+            let hidden = try commands.perform(.hide)
+            let rain = try commands.perform(.choose(.rain))
+            checks["hiddenCommandRetainsDeadline"] = rain.paused && rain.pauseUntil == hidden.pauseUntil
+                && rain.manualUntil != nil && commands.countdown?.kind == .hidden
+            let resumed = try commands.perform(.show)
+            let again = try commands.perform(.show)
+            checks["repeatedShowPreservesManual"] = !resumed.paused && resumed == again
+                && resumed.manualUntil == rain.manualUntil && commands.countdown?.kind == .manual(.rain)
+            let automatic = try commands.perform(.automatic)
+            checks["automaticCommandClearsOnlyManual"] = automatic.manualUntil == nil && automatic.automatic
+            let status = try commands.perform(.status)
+            checks["readingStatusDoesNotMutate"] = automatic == status
+        } catch { checks["commandExecution"] = false }
         let hotkey = GlobalShortcutService()
         var received = false
         hotkey.onToggle = { received = true }

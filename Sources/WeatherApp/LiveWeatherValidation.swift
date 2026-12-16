@@ -157,6 +157,67 @@ enum LiveWeatherValidation {
         checks["validationMakesNoRequests"] = before == WeatherValidationURLProtocol.requests && !appliedInValidation
         service.configure(enabled: false, city: nil, fallback: .snow)
 
+        let suite = "org.windowweather.weather-relaunch.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func launch(_ preferences: Preferences) -> LiveWeatherService {
+            let weather = LiveWeatherService(session: session, now: { time }, automaticallyPolls: false, defaults: defaults) {
+                preferences.mode = $0
+            }
+            weather.configure(enabled: preferences.liveWeatherEnabled, city: preferences.weatherCity, fallback: .autumn)
+            return weather
+        }
+        let initial = Preferences(defaults: defaults)
+        initial.liveWeatherEnabled = true
+        initial.weatherCity = city
+        var instance: LiveWeatherService? = launch(initial)
+        initial.mode = .bubbles
+        instance?.manuallySelected(.bubbles)
+        let originalEnd = instance?.manualUntil
+        instance = nil
+        time = time.addingTimeInterval(600)
+        let restored = Preferences(defaults: defaults)
+        instance = launch(restored)
+        checks["manualModeAndOriginalDeadlineSurviveRelaunch"] = originalEnd != nil
+            && instance?.manualUntil == originalEnd && restored.mode == .bubbles
+        instance = nil
+        time = time.addingTimeInterval(LiveWeatherPolicy.manualOverrideDuration)
+        instance = launch(restored)
+        checks["expiredOverrideIsDiscardedOnRelaunch"] = instance?.manualUntil == nil && restored.mode == .autumn
+            && defaults.object(forKey: "manualWeatherOverride") == nil
+        restored.mode = .bubbles
+        instance?.manuallySelected(.bubbles)
+        instance?.resumeAutomatic()
+        instance = nil
+        instance = launch(restored)
+        checks["automaticResumeSurvivesRelaunch"] = instance?.manualUntil == nil && restored.mode == .autumn
+        instance?.manuallySelected(.bubbles)
+        instance?.configure(enabled: true, city: nextCity, fallback: .autumn)
+        checks["cityChangeClearsSavedOverride"] = instance?.manualUntil == nil && defaults.object(forKey: "manualWeatherOverride") == nil
+        instance?.manuallySelected(.bubbles)
+        instance?.configure(enabled: false, city: nextCity, fallback: .autumn)
+        checks["disablingClearsSavedOverride"] = instance?.manualUntil == nil && defaults.object(forKey: "manualWeatherOverride") == nil
+
+        // Relaunch in the last fraction of a second of an override, well before the regular 30-second poll.
+        let clock = Date()
+        var clockOffset = 0.0
+        let clockService = LiveWeatherService(session: session, now: { Date().addingTimeInterval(clockOffset) },
+                                              defaults: defaults) { restored.mode = $0 }
+        defaults.set(["cityID": city.id, "until": clock.addingTimeInterval(0.2)], forKey: "manualWeatherOverride")
+        restored.mode = .bubbles
+        clockService.configure(enabled: true, city: city, fallback: .autumn)
+        let initiallyManual = clockService.manualUntil != nil && restored.mode == .bubbles
+        for _ in 0..<100 where clockService.manualUntil != nil { try? await Task.sleep(nanoseconds: 20_000_000) }
+        checks["restoredOverrideEndsWithoutWaitingForPoll"] = initiallyManual && clockService.manualUntil == nil
+            && restored.mode == .autumn && defaults.object(forKey: "manualWeatherOverride") == nil
+        restored.mode = .bubbles
+        clockService.manuallySelected(.bubbles)
+        clockOffset = LiveWeatherPolicy.manualOverrideDuration + 1
+        NotificationCenter.default.post(name: .NSSystemClockDidChange, object: nil)
+        for _ in 0..<100 where clockService.manualUntil != nil { try? await Task.sleep(nanoseconds: 20_000_000) }
+        checks["clockChangeResumesExpiredOverride"] = clockService.manualUntil == nil && restored.mode == .autumn
+        clockService.configure(enabled: false, city: nil, fallback: .autumn)
+
         let report: [String: Any] = ["checks": checks, "passed": checks.values.allSatisfy { $0 },
                                    "network": "Session-scoped URLProtocol fixtures only; no live API requests."]
         do {

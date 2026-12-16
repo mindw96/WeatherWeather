@@ -6,7 +6,8 @@ set -euo pipefail
 # For distribution use release.sh, which also notarizes, staples, and verifies.
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
-VERSION="1.0.0"
+source "$ROOT_DIR/Config/Version.xcconfig"
+VERSION="$MARKETING_VERSION"
 if [[ "${1:-}" == "--print-version" ]]; then printf '%s\n' "$VERSION"; exit 0; fi
 [[ "$#" == 0 ]] || { echo "Usage: $0 [--print-version]" >&2; exit 2; }
 /usr/bin/python3 "$ROOT_DIR/script/embed_sparkle.py" --validate-config "$ROOT_DIR/Config/Updates.plist"
@@ -22,41 +23,8 @@ PACKAGE_DIR="$STAGE_ROOT/$PACKAGE_NAME"
 APP_BUNDLE="$PACKAGE_DIR/WindowWeather.app"
 OUTPUT_DIR="$ROOT_DIR/dist/releases/$VERSION"
 ZIP_PATH="$OUTPUT_DIR/WindowWeather-$VERSION-macOS-universal.zip"
-mkdir -p "$APP_BUNDLE/Contents/MacOS" "$OUTPUT_DIR" "$CACHE_ROOT-cache"
-
-BUILD_OPTIONS=(--configuration release --cache-path "$CACHE_ROOT-cache")
-if [[ "${WEATHER_DISABLE_SWIFTPM_SANDBOX:-0}" == "1" ]]; then BUILD_OPTIONS+=(--disable-sandbox); fi
-BUILD_OPTIONS+=(--arch arm64 --arch x86_64 --scratch-path "$CACHE_ROOT")
-swift build "${BUILD_OPTIONS[@]}" --product WindowWeather
-BIN_DIR="$(swift build "${BUILD_OPTIONS[@]}" --show-bin-path)"
-cp "$BIN_DIR/WindowWeather" "$APP_BUNDLE/Contents/MacOS/WindowWeather"
-chmod +x "$APP_BUNDLE/Contents/MacOS/WindowWeather"
-cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleName</key><string>WindowWeather</string>
-<key>CFBundleDisplayName</key><string>WindowWeather</string>
-<key>CFBundleDevelopmentRegion</key><string>en</string>
-<key>CFBundleExecutable</key><string>WindowWeather</string>
-<key>CFBundleIdentifier</key><string>org.windowweather.app</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleIconFile</key><string>AppIcon.icns</string>
-<key>CFBundleShortVersionString</key><string>1.0.0</string>
-<key>CFBundleVersion</key><string>15</string>
-<key>LSMinimumSystemVersion</key><string>14.0</string>
-<key>LSUIElement</key><false/>
-<key>NSPrincipalClass</key><string>NSApplication</string>
-<key>NSHighResolutionCapable</key><true/>
-</dict></plist>
-PLIST
-/usr/bin/ditto --norsrc --noextattr "$ROOT_DIR/Resources" "$APP_BUNDLE/Contents/Resources"
-test -s "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
-/usr/bin/python3 "$ROOT_DIR/script/embed_sparkle.py" "$CACHE_ROOT" "$APP_BUNDLE" "$SIGN_IDENTITY"
-
-cp "$ROOT_DIR/LICENSE" "$APP_BUNDLE/Contents/Resources/LICENSE.txt"
-/usr/bin/codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp "$APP_BUNDLE"
-/usr/bin/codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
+mkdir -p "$PACKAGE_DIR" "$OUTPUT_DIR"
+/bin/bash "$ROOT_DIR/script/build_direct.sh" Release "$CACHE_ROOT" "$APP_BUNDLE" "$SIGN_IDENTITY"
 ARCHITECTURES="$(/usr/bin/lipo -archs "$APP_BUNDLE/Contents/MacOS/WindowWeather")"
 [[ " $ARCHITECTURES " == *" arm64 "* && " $ARCHITECTURES " == *" x86_64 "* ]]
 /usr/bin/plutil -lint "$APP_BUNDLE/Contents/Info.plist"

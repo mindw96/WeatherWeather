@@ -113,6 +113,14 @@ final class SeasonalDynamicsTests: XCTestCase {
         }
     }
 
+    func testFirefliesReachLowWindowsOnTallDisplays() {
+        let simulation = WeatherSimulation(width: 480, height: 1_440, seed: 44)
+        simulation.mode = .fireflies
+        simulation.setSurfaces([Surface(id: 10, x: 0, y: 1_430, width: 480)])
+        for _ in 0..<1_000 { simulation.update(deltaTime: 0.1) }
+        XCTAssertTrue(simulation.settledParticles.contains { $0.surfaceID == 10 })
+    }
+
     func testGlowingTransfersDoNotRenewLifetimeAndRespectSizeLimits() throws {
         for mode in [WeatherMode.fireflies, .stardust] {
             let source = glowingScene(mode)

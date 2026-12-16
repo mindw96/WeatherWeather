@@ -3,13 +3,14 @@ options:
   bundleIdPrefix: org.windowweather
   deploymentTarget:
     macOS: "14.0"
+configFiles:
+  Debug: Config/Version.xcconfig
+  Release: Config/Version.xcconfig
 settings:
   base:
     SWIFT_VERSION: "5.0"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     DEVELOPMENT_TEAM: 4J7HGK26PF
-    MARKETING_VERSION: 1.0.0
-    CURRENT_PROJECT_VERSION: 15
 targets:
   WeatherCore:
     type: library.static
@@ -21,6 +22,26 @@ targets:
         DEFINES_MODULE: YES
         SKIP_INSTALL: YES
         CODE_SIGNING_ALLOWED: NO
+  WeatherWidgets:
+    type: app-extension
+    platform: macOS
+    deploymentTarget: "27.3"
+    sources:
+      - Extensions/WeatherWidgets
+      - Config/Extensions/PrivacyInfo.xcprivacy
+      - Sources/WeatherApp/WeatherIntents.swift
+      - Sources/WeatherApp/WeatherActivityAttributes.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.windowweather.app.WeatherWidgets
+        INFOPLIST_FILE: Config/WeatherWidgets-Info.plist
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Config/WeatherWidgets.entitlements
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WEATHER_WIDGET"
+        SKIP_INSTALL: YES
   WindowWeather:
     type: application
     platform: macOS
@@ -33,6 +54,8 @@ targets:
         buildPhase: resources
     dependencies:
       - target: WeatherCore
+      - target: WeatherWidgets
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.windowweather.app

@@ -1,4 +1,5 @@
 import AppKit
+import AppIntents
 import Combine
 import SwiftUI
 import WeatherCore
@@ -12,9 +13,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let validationSuiteName: String?
     // Validation must not contact the update server or change the user's Sparkle preferences.
     lazy var updater = AppUpdater(enabled: validationSuiteName == nil)
-    @MainActor lazy var weather = LiveWeatherService(networkEnabled: validationSuiteName == nil) { [weak self] mode in
+    @MainActor lazy var weather = LiveWeatherService(networkEnabled: validationSuiteName == nil,
+                                                    defaults: validationSuiteName == nil ? .standard : nil) { [weak self] mode in
         self?.preferences.mode = mode
     }
+    @MainActor lazy var actions = WeatherActions(preferences: preferences, weather: weather,
+                                               systemActivities: validationSuiteName == nil)
+    private var invokedBySystem = false
+    private var ready = false
     lazy var login = LoginItemService(available: validationSuiteName == nil)
     let shortcuts = GlobalShortcutService()
 
@@ -33,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         super.init()
     }
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    @MainActor func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 #if APP_STORE
         for flag in ["--validate-store-weather", "--store-screenshots"] {
@@ -111,16 +117,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Publishers.CombineLatest(preferences.$globalShortcutEnabled, preferences.$globalShortcut)
                 .sink { [weak self] enabled, shortcut in self?.shortcuts.configure(enabled: enabled, shortcut: shortcut) }
                 .store(in: &subscriptions)
-            Publishers.CombineLatest3(preferences.$liveWeatherEnabled, preferences.$weatherCity, preferences.$fairWeatherMode)
-                .sink { [weak self] enabled, city, fallback in
-                    self?.weather.configure(enabled: enabled, city: city, fallback: fallback)
-                }.store(in: &subscriptions)
+            actions.start()
+            WeatherShortcuts.updateAppShortcutParameters()
         }
+        ready = true
         if let index = CommandLine.arguments.firstIndex(of: "--smoke-test"), CommandLine.arguments.count > index + 1 {
             Validation.smokeTest(delegate: self, output: CommandLine.arguments[index + 1])
         } else if preferences.showSettingsOnLaunch {
-            showSettings()
+            // Background App Intents must not bring the controller in front of the user's work.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.invokedBySystem, NSApp.isActive else { return }
+                self.showSettings()
+            }
         }
+    }
+
+    @MainActor func runSystemCommand(_ command: WeatherCommand) async throws {
+        guard validationSuiteName == nil else { throw WeatherCommandError.unavailable }
+        invokedBySystem = true
+        for _ in 0..<100 where !ready { try await Task.sleep(nanoseconds: 10_000_000) }
+        guard ready else { throw WeatherCommandError.unavailable }
+        try actions.perform(command)
+        await actions.flush()
+    }
+
+    @MainActor func applicationDidBecomeActive(_ notification: Notification) {
+        if ready, validationSuiteName == nil { actions.synchronize() }
     }
 
     func refreshMenu(mode: WeatherMode, paused: Bool) {
@@ -146,6 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 #if !APP_STORE
         menu.insertItem(updater.menuItem(), at: menu.numberOfItems - 1)
 #endif
+        menu.delegate = self
         statusItem?.menu = menu
     }
 
@@ -188,11 +211,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         selectMode(mode)
     }
     @MainActor func selectMode(_ mode: WeatherMode) {
-        preferences.mode = mode
-        weather.manuallySelected(mode)
+        _ = try? actions.perform(.choose(mode.choice))
     }
     @objc func togglePause() { preferences.paused.toggle() }
-    @objc func pauseForThirtyMinutes() { preferences.pause(for: 30 * 60) }
+    @MainActor @objc func pauseForThirtyMinutes() { _ = try? actions.perform(.hide) }
+    @MainActor @objc func endCountdown(_ sender: NSMenuItem) {
+        _ = try? actions.perform(preferences.paused ? .show : .automatic)
+    }
     @objc func clear() { overlays?.clear() }
     @objc func quit() { NSApp.terminate(nil) }
 
@@ -221,11 +246,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    @MainActor func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard ready, validationSuiteName == nil else { return .terminateNow }
+        Task { @MainActor in
+            await actions.stop()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         overlays?.stop()
         if let validationSuiteName {
             UserDefaults(suiteName: validationSuiteName)?.removePersistentDomain(forName: validationSuiteName)
         }
+    }
+}
+
+extension AppDelegate: NSMenuDelegate {
+    @MainActor func menuNeedsUpdate(_ menu: NSMenu) {
+        let countdownTag = 27301
+        if let old = menu.item(withTag: countdownTag) { menu.removeItem(old) }
+        guard let deadline = actions.countdown else { return }
+        let minutes = max(1, Int(ceil(deadline.end.timeIntervalSinceNow / 60)))
+        let title: String
+        switch deadline.kind {
+        case .hidden: title = "숨김 · \(minutes)분 남음 · 지금 다시 표시"
+        case .manual(let mode): title = "\(mode.title) 유지 · \(minutes)분 남음 · 자동 연동 재개"
+        }
+        let item = menu.insertItem(withTitle: title, action: #selector(endCountdown(_:)), keyEquivalent: "", at: 1)
+        item.tag = countdownTag
+        item.target = self
     }
 }
 

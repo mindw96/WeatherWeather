@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import WeatherCore
 
 enum WindowExclusionMask {
@@ -19,7 +23,15 @@ enum WindowExclusionMask {
     }
 }
 
-final class WeatherView: NSView {
+#if os(macOS)
+typealias WeatherPlatformView = NSView
+typealias DrawingColor = NSColor
+#else
+typealias WeatherPlatformView = UIView
+typealias DrawingColor = UIColor
+#endif
+
+class WeatherView: WeatherPlatformView {
     let simulation: WeatherSimulation
     var demoBackground = false
     var windowGeometry: [WindowGeometry] = [] {
@@ -33,14 +45,22 @@ final class WeatherView: NSView {
     // Used by previews. Desktop snowmen use their own small draggable panels.
     var showSnowman = true
     var snowmanAppearance = SnowmanAppearance()
+#if os(macOS)
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
 
-    init(frame: NSRect, seed: UInt64 = 42) {
+#endif
+    init(frame: CGRect, seed: UInt64 = 42) {
         simulation = WeatherSimulation(width: frame.width, height: frame.height, seed: seed)
         super.init(frame: frame)
+#if os(macOS)
         wantsLayer = true
-        layer?.backgroundColor = NSColor.clear.cgColor
+        layer?.backgroundColor = DrawingColor.clear.cgColor
+#else
+        isOpaque = false
+        backgroundColor = .clear
+        contentMode = .redraw
+#endif
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -49,10 +69,19 @@ final class WeatherView: NSView {
         excludedPaths = WindowExclusionMask.paths(excluding: hiddenWindows, orderedWindows: windowGeometry)
     }
 
-    override func draw(_ dirtyRect: NSRect) {
+    override func draw(_ dirtyRect: CGRect) {
+#if os(macOS)
         guard let context = NSGraphicsContext.current?.cgContext else { return }
+#else
+        guard let context = UIGraphicsGetCurrentContext() else { return }
+#endif
         context.clear(bounds)
+#if os(macOS)
         if demoBackground { drawDemo(in: context) }
+#else
+        drawWindows(in: context)
+        guard !effectsHidden else { return }
+#endif
         context.saveGState()
         defer { context.restoreGState() }
         let excluded = hiddenWindows + (hiddenFocusedWindow.map { [$0] } ?? [])
@@ -136,7 +165,7 @@ final class WeatherView: NSView {
             }
             path.closeSubpath()
             let snow = simulation.mode == .snow
-            context.setFillColor((snow ? NSColor(calibratedRed: 0.94, green: 0.98, blue: 1, alpha: 0.96) : NSColor(calibratedRed: 0.34, green: 0.68, blue: 0.98, alpha: 0.46)).cgColor)
+            context.setFillColor((snow ? DrawingColor(calibratedRed: 0.94, green: 0.98, blue: 1, alpha: 0.96) : DrawingColor(calibratedRed: 0.34, green: 0.68, blue: 0.98, alpha: 0.46)).cgColor)
             context.addPath(path)
             context.fillPath()
             context.restoreGState()
@@ -169,11 +198,11 @@ final class WeatherView: NSView {
                              rotation: particle.rotation, variant: particle.variant,
                              opacity: particle.opacity, horizontalScale: flip)
             } else if simulation.mode == .snow {
-                context.setFillColor(NSColor(calibratedWhite: 1, alpha: particle.opacity).cgColor)
+                context.setFillColor(DrawingColor(calibratedWhite: 1, alpha: particle.opacity).cgColor)
                 context.fillEllipse(in: CGRect(x: particle.x - particle.size / 2, y: particle.y - particle.size / 2, width: particle.size, height: particle.size))
             } else {
                 let length = 9 + particle.size * 4
-                context.setStrokeColor(NSColor(calibratedRed: 0.48, green: 0.75, blue: 1, alpha: particle.opacity * 0.72).cgColor)
+                context.setStrokeColor(DrawingColor(calibratedRed: 0.48, green: 0.75, blue: 1, alpha: particle.opacity * 0.72).cgColor)
                 context.setLineWidth(max(0.6, particle.size * 0.4))
                 context.move(to: CGPoint(x: particle.x, y: particle.y))
                 context.addLine(to: CGPoint(x: particle.x - particle.vx / max(1, particle.vy) * length, y: particle.y - length))
@@ -181,7 +210,7 @@ final class WeatherView: NSView {
             }
         }
         for splash in simulation.splashes {
-            context.setFillColor(NSColor.white.withAlphaComponent(min(0.95, splash.life * 2)).cgColor)
+            context.setFillColor(DrawingColor.white.withAlphaComponent(min(0.95, splash.life * 2)).cgColor)
             let width = splash.size
             context.fillEllipse(in: CGRect(x: splash.x - width / 2, y: splash.y - width / 2,
                                           width: width, height: width))
@@ -203,15 +232,15 @@ final class WeatherView: NSView {
                                        endCenter: .zero, endRadius: mode == .fireflies ? 2.4 : 1.35, options: [])
         }
         if mode == .fireflies {
-            context.setFillColor(NSColor(calibratedRed: 0.98, green: 1, blue: 0.62, alpha: 0.95).cgColor)
+            context.setFillColor(DrawingColor(calibratedRed: 0.98, green: 1, blue: 0.62, alpha: 0.95).cgColor)
             context.fillEllipse(in: CGRect(x: -0.36, y: -0.36, width: 0.72, height: 0.72))
         } else {
-            context.setFillColor((silver ? NSColor(calibratedRed: 0.86, green: 0.94, blue: 1, alpha: 1)
-                                 : NSColor(calibratedRed: 1, green: 0.85, blue: 0.42, alpha: 1)).cgColor)
+            context.setFillColor((silver ? DrawingColor(calibratedRed: 0.86, green: 0.94, blue: 1, alpha: 1)
+                                 : DrawingColor(calibratedRed: 1, green: 0.85, blue: 0.42, alpha: 1)).cgColor)
             context.addPath(Self.starPath)
             context.fillPath()
-            context.setStrokeColor((silver ? NSColor(calibratedRed: 0.42, green: 0.55, blue: 0.70, alpha: 0.65)
-                                   : NSColor(calibratedRed: 0.65, green: 0.43, blue: 0.12, alpha: 0.55)).cgColor)
+            context.setStrokeColor((silver ? DrawingColor(calibratedRed: 0.42, green: 0.55, blue: 0.70, alpha: 0.65)
+                                   : DrawingColor(calibratedRed: 0.65, green: 0.43, blue: 0.12, alpha: 0.55)).cgColor)
             context.setLineWidth(0.07)
             context.addPath(Self.starPath)
             context.strokePath()
@@ -219,12 +248,12 @@ final class WeatherView: NSView {
     }
 
     private static let warmGlow = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [
-        NSColor(calibratedRed: 0.95, green: 1, blue: 0.40, alpha: 0.55).cgColor,
-        NSColor(calibratedRed: 0.95, green: 0.88, blue: 0.25, alpha: 0).cgColor
+        DrawingColor(calibratedRed: 0.95, green: 1, blue: 0.40, alpha: 0.55).cgColor,
+        DrawingColor(calibratedRed: 0.95, green: 0.88, blue: 0.25, alpha: 0).cgColor
     ] as CFArray, locations: [0, 1])
     private static let silverGlow = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [
-        NSColor(calibratedRed: 0.78, green: 0.91, blue: 1, alpha: 0.4).cgColor,
-        NSColor(calibratedRed: 0.78, green: 0.91, blue: 1, alpha: 0).cgColor
+        DrawingColor(calibratedRed: 0.78, green: 0.91, blue: 1, alpha: 0.4).cgColor,
+        DrawingColor(calibratedRed: 0.78, green: 0.91, blue: 1, alpha: 0).cgColor
     ] as CFArray, locations: [0, 1])
     private static let starPath: CGPath = {
         let path = CGMutablePath()
@@ -254,7 +283,7 @@ final class WeatherView: NSView {
             context.setFillColor(Self.autumnColors[abs(variant % Self.autumnColors.count)].withAlphaComponent(opacity).cgColor)
             context.addPath(variant % 3 == 2 ? Self.maplePath : Self.leafPath)
             context.fillPath()
-            context.setStrokeColor(NSColor(calibratedRed: 0.36, green: 0.17, blue: 0.07, alpha: opacity * 0.52).cgColor)
+            context.setStrokeColor(DrawingColor(calibratedRed: 0.36, green: 0.17, blue: 0.07, alpha: opacity * 0.52).cgColor)
             context.setLineWidth(0.045)
             context.move(to: CGPoint(x: 0, y: -0.42))
             context.addLine(to: CGPoint(x: 0.025, y: 0.68))
@@ -298,11 +327,11 @@ final class WeatherView: NSView {
     }
 
     // Geometry and base colors are identical for every particle and frame.
-    private static let bubbleFilm = NSColor(calibratedRed: 0.76, green: 0.91, blue: 1, alpha: 0.06).cgColor
-    private static let bubbleRim = NSColor(calibratedRed: 0.77, green: 0.91, blue: 1, alpha: 0.56).cgColor
-    private static let bubbleCyan = NSColor(calibratedRed: 0.35, green: 0.94, blue: 0.95, alpha: 0.82).cgColor
-    private static let bubblePink = NSColor(calibratedRed: 1, green: 0.65, blue: 0.85, alpha: 0.78).cgColor
-    private static let bubbleHighlight = NSColor(calibratedWhite: 1, alpha: 0.9).cgColor
+    private static let bubbleFilm = DrawingColor(calibratedRed: 0.76, green: 0.91, blue: 1, alpha: 0.06).cgColor
+    private static let bubbleRim = DrawingColor(calibratedRed: 0.77, green: 0.91, blue: 1, alpha: 0.56).cgColor
+    private static let bubbleCyan = DrawingColor(calibratedRed: 0.35, green: 0.94, blue: 0.95, alpha: 0.82).cgColor
+    private static let bubblePink = DrawingColor(calibratedRed: 1, green: 0.65, blue: 0.85, alpha: 0.78).cgColor
+    private static let bubbleHighlight = DrawingColor(calibratedWhite: 1, alpha: 0.9).cgColor
     private static let bubbleOutline = CGPath(ellipseIn: CGRect(x: -0.5, y: -0.5, width: 1, height: 1), transform: nil)
     private static let bubbleCyanArc: CGPath = {
         let path = CGMutablePath()
@@ -320,12 +349,12 @@ final class WeatherView: NSView {
         return path
     }()
     private static let confettiColors = [
-        NSColor(calibratedRed: 1, green: 0.39, blue: 0.49, alpha: 1),
-        NSColor(calibratedRed: 1, green: 0.79, blue: 0.28, alpha: 1),
-        NSColor(calibratedRed: 0.27, green: 0.86, blue: 0.85, alpha: 1),
-        NSColor(calibratedRed: 0.37, green: 0.65, blue: 1, alpha: 1),
-        NSColor(calibratedRed: 0.72, green: 0.52, blue: 0.98, alpha: 1),
-        NSColor(calibratedRed: 1, green: 0.58, blue: 0.8, alpha: 1)
+        DrawingColor(calibratedRed: 1, green: 0.39, blue: 0.49, alpha: 1),
+        DrawingColor(calibratedRed: 1, green: 0.79, blue: 0.28, alpha: 1),
+        DrawingColor(calibratedRed: 0.27, green: 0.86, blue: 0.85, alpha: 1),
+        DrawingColor(calibratedRed: 0.37, green: 0.65, blue: 1, alpha: 1),
+        DrawingColor(calibratedRed: 0.72, green: 0.52, blue: 0.98, alpha: 1),
+        DrawingColor(calibratedRed: 1, green: 0.58, blue: 0.8, alpha: 1)
     ]
     private static let confettiPaths = [
         CGPath(rect: CGRect(x: -0.36, y: -0.25, width: 0.72, height: 0.5), transform: nil),
@@ -333,14 +362,14 @@ final class WeatherView: NSView {
         CGPath(rect: CGRect(x: -0.31, y: -0.31, width: 0.62, height: 0.62), transform: nil)
     ]
     private static let autumnColors = [
-        NSColor(calibratedRed: 0.91, green: 0.37, blue: 0.12, alpha: 1),
-        NSColor(calibratedRed: 0.98, green: 0.65, blue: 0.19, alpha: 1),
-        NSColor(calibratedRed: 0.74, green: 0.20, blue: 0.14, alpha: 1)
+        DrawingColor(calibratedRed: 0.91, green: 0.37, blue: 0.12, alpha: 1),
+        DrawingColor(calibratedRed: 0.98, green: 0.65, blue: 0.19, alpha: 1),
+        DrawingColor(calibratedRed: 0.74, green: 0.20, blue: 0.14, alpha: 1)
     ]
     private static let petalColors = [
-        NSColor(calibratedRed: 1, green: 0.77, blue: 0.86, alpha: 1),
-        NSColor(calibratedRed: 1, green: 0.88, blue: 0.92, alpha: 1),
-        NSColor(calibratedRed: 0.98, green: 0.60, blue: 0.75, alpha: 1)
+        DrawingColor(calibratedRed: 1, green: 0.77, blue: 0.86, alpha: 1),
+        DrawingColor(calibratedRed: 1, green: 0.88, blue: 0.92, alpha: 1),
+        DrawingColor(calibratedRed: 0.98, green: 0.60, blue: 0.75, alpha: 1)
     ]
     private static let leafPath: CGPath = {
         let shape = CGMutablePath()
@@ -376,27 +405,33 @@ final class WeatherView: NSView {
         return shape
     }()
 
+#if !os(macOS)
+    var effectsHidden = false
+    func drawWindows(in context: CGContext) {}
+#else
     private func drawDemo(in context: CGContext) {
-        context.setFillColor(NSColor(calibratedRed: 0.06, green: 0.10, blue: 0.17, alpha: 1).cgColor)
+        context.setFillColor(DrawingColor(calibratedRed: 0.06, green: 0.10, blue: 0.17, alpha: 1).cgColor)
         context.fill(bounds)
         for surface in simulation.surfaces where surface.id != 0 {
             let rect = CGRect(x: surface.x, y: surface.y, width: surface.width, height: bounds.height * 0.48)
-            context.setFillColor(NSColor(calibratedRed: 0.13, green: 0.19, blue: 0.28, alpha: 1).cgColor)
+            context.setFillColor(DrawingColor(calibratedRed: 0.13, green: 0.19, blue: 0.28, alpha: 1).cgColor)
             context.addPath(CGPath(roundedRect: rect, cornerWidth: surface.cornerRadius,
                                   cornerHeight: surface.cornerRadius, transform: nil))
             context.fillPath()
-            for (index, color) in [NSColor.systemRed, .systemYellow, .systemGreen].enumerated() {
+            for (index, color) in [DrawingColor.systemRed, .systemYellow, .systemGreen].enumerated() {
                 context.setFillColor(color.withAlphaComponent(0.85).cgColor)
                 context.fillEllipse(in: CGRect(x: rect.minX + 14 + Double(index) * 14, y: rect.minY + 13, width: 7, height: 7))
             }
-            context.setFillColor(NSColor.white.withAlphaComponent(0.06).cgColor)
+            context.setFillColor(DrawingColor.white.withAlphaComponent(0.06).cgColor)
             for index in 0..<3 {
                 context.fill(CGRect(x: rect.minX + 16, y: rect.minY + 45 + Double(index) * 20, width: rect.width * (index == 1 ? 0.6 : 0.78), height: 6))
             }
         }
     }
+#endif
 }
 
+#if os(macOS)
 final class WeatherPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
@@ -415,3 +450,4 @@ final class WeatherPanel: NSPanel {
         setAccessibilityElement(false)
     }
 }
+#endif

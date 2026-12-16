@@ -5,6 +5,7 @@ import WeatherCore
 enum DisplaySelectionValidation {
     static func run(overlays: OverlayController, completion: @escaping ([String: Bool]) -> Void) {
         var checks = preferenceChecks()
+        checks.merge(spaceChangeChecks()) { _, result in result }
         let preferences = overlays.preferences
         let originalIDs = preferences.disabledDisplayIDs
         let originalMode = preferences.mode
@@ -33,8 +34,10 @@ enum DisplaySelectionValidation {
         }
         func checkRebuild() {
             // Rebuild exercises the notification's path, not physical unplug/replug.
+            let previousPanels = overlays.displays.map(\.panel)
             overlays.rebuildDisplays()
             later {
+                checks["monitorUnchangedConfigurationReusesPanels"] = previousPanels == overlays.displays.map(\.panel)
                 checks["monitorScreenRebuildRetainsDisabledSelection"] = Set(overlays.displays.map(\.id)) == Set(ids)
                     && overlays.displays.allSatisfy { !preferences.isDisplayEnabled($0.id) && !$0.panel.isVisible && !$0.snowman.panel.isVisible }
                 preferences.setDisplayEnabled(true, for: firstID)
@@ -124,6 +127,31 @@ enum DisplaySelectionValidation {
                 }
             }
         }
+    }
+
+    private static func spaceChangeChecks() -> [String: Bool] {
+        let view = WeatherView(frame: NSRect(x: 0, y: 0, width: 240, height: 140))
+        let simulation = view.simulation
+        let windows = [WindowGeometry(id: 11, x: 30, y: 70, width: 60, height: 60),
+                       WindowGeometry(id: 12, x: 120, y: 64, width: 60, height: 60)]
+        view.windowGeometry = windows
+        let surfaces = windows.map { Surface(id: $0.id, x: $0.x, y: $0.y, width: $0.width) }
+            + [Surface(id: 0, x: 0, y: 139, width: 240)]
+        simulation.setSurfaces(surfaces)
+        for _ in 0..<450 { simulation.update(deltaTime: 0.1) }
+        let piles = simulation.piles
+        var checks = ["spaceFixtureHasWindowAndFloorSnow": piles.allSatisfy { $0.heights.contains { $0 > 0 } }]
+        var reordered = Array(windows.reversed())
+        reordered[0].x += 10
+        OverlayController.resetFloorIfWindowsChanged(in: view, to: reordered)
+        checks["spaceNotificationPreservesOtherDisplaysFloorAndWindows"] = simulation.piles == piles
+        OverlayController.resetFloorIfWindowsChanged(in: view, to: [windows[0]])
+        simulation.setSurfaces(surfaces.filter { $0.id != 12 })
+        checks["spaceChangeResetsOnlyChangedFloor"] = simulation.piles.first { $0.surfaceID == 0 }?
+            .heights.allSatisfy { $0 == 0 } == true
+        checks["spaceChangeRetainsSharedWindowAndDropsDepartedWindow"] = simulation.piles.first { $0.surfaceID == 11 }
+            == piles.first { $0.surfaceID == 11 } && !simulation.piles.contains { $0.surfaceID == 12 }
+        return checks
     }
 
     private static func preferenceChecks() -> [String: Bool] {

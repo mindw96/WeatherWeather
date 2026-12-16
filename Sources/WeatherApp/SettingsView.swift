@@ -224,6 +224,7 @@ struct SettingsView: View {
                     Text("\(Int(preferences.snowmanAppearance.scale * 100))%")
                         .monospacedDigit().frame(width: 42, alignment: .trailing)
                 }
+                SnowmanPositionEditor(preferences: preferences, screens: screens)
             }.padding(.vertical, 5)
         }.disabled(preferences.mode != .snow || !preferences.showSnowman)
     }
@@ -269,7 +270,20 @@ struct SettingsView: View {
                     ForEach(GlobalShortcut.allCases, id: \.self) { Text($0.title).tag($0) }
                 }.disabled(!preferences.globalShortcutEnabled)
                 if let error = shortcuts.error { Text(error).font(.caption).foregroundStyle(.orange) }
-                Button("30분 동안 숨기기") { preferences.pause(for: 30 * 60) }.controlSize(.small)
+                HStack {
+                    Button("30분 동안 숨기기") { preferences.pause(for: 30 * 60) }
+                    if preferences.paused {
+                        Button("지금 다시 표시") { preferences.paused = false }
+                    }
+                }.controlSize(.small)
+                if #available(macOS 27.3, *) {
+                    Toggle("실시간 현황에 남은 시간 표시", isOn: $preferences.showsLiveActivity)
+                        .toggleStyle(.switch)
+                    Text("30분 숨기기와 직접 고른 효과의 남은 시간을 표시합니다. 제어 센터에서도 쌓임쌓임 버튼을 추가할 수 있어요.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Text("단축어 앱에서 ‘쌓임쌓임’을 검색해 효과와 일시 정지를 제어하세요.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Divider()
                 Toggle("Mac 로그인 시 자동 실행", isOn: Binding(get: { login.enabled }, set: { enabled in
                     if login.setEnabled(enabled), enabled { preferences.showSettingsOnLaunch = false }
@@ -331,19 +345,18 @@ private struct DemoView: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context: Context) -> WeatherView {
-        let view = WeatherView(frame: NSRect(x: 0, y: 0, width: 402, height: 160))
+    func makeNSView(context: Context) -> PreviewWeatherView {
+        let view = PreviewWeatherView(frame: NSRect(x: 0, y: 0, width: 402, height: 160))
         view.demoBackground = true
         view.simulation.setSurfaces([
             Surface(id: 1, x: 30, y: 105, width: 180, cornerRadius: WindowTracker.estimatedCornerRadius),
             Surface(id: 2, x: 233, y: 75, width: 145, cornerRadius: WindowTracker.estimatedCornerRadius),
             Surface(id: 0, x: 0, y: 159, width: 402)
         ])
-        context.coordinator.view = view
         return view
     }
 
-    func updateNSView(_ view: WeatherView, context: Context) {
+    func updateNSView(_ view: PreviewWeatherView, context: Context) {
         view.simulation.mode = mode
         view.simulation.intensity = intensity
         view.simulation.wind = wind
@@ -369,27 +382,69 @@ private struct DemoView: NSViewRepresentable {
             context.coordinator.lastMode = mode
             view.needsDisplay = true
         }
-        context.coordinator.setPaused(paused)
+        view.paused = paused
     }
 
-    static func dismantleNSView(_ view: WeatherView, coordinator: Coordinator) { coordinator.timer?.invalidate() }
+    static func dismantleNSView(_ view: PreviewWeatherView, coordinator: Coordinator) { view.paused = true }
 
     final class Coordinator {
-        weak var view: WeatherView?
-        var timer: Timer?
         var clearVersion = -1
         var lastMode: WeatherMode?
-        func setPaused(_ paused: Bool) {
-            if paused { timer?.invalidate(); timer = nil; return }
-            guard timer == nil else { return }
-            let timer = Timer(timeInterval: 1.0 / 24.0, repeats: true) { [weak self] _ in
-                guard let view = self?.view, view.window?.isVisible == true else { return }
-                view.simulation.update(deltaTime: 1.0 / 24.0)
-                view.needsDisplay = true
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            self.timer = timer
-        }
-        deinit { timer?.invalidate() }
     }
+}
+
+final class PreviewWeatherView: WeatherView {
+    var paused = true { didSet { updateAnimation() } }
+    private(set) var animationTimer: Timer?
+    private static let stopNotifications = [NSWindow.willCloseNotification, NSWindow.didMiniaturizeNotification]
+    private static let visibilityNotifications = [NSWindow.didChangeOcclusionStateNotification,
+                                                 NSWindow.didBecomeKeyNotification,
+                                                 NSWindow.didDeminiaturizeNotification]
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if let window {
+            for name in Self.visibilityNotifications + Self.stopNotifications {
+                NotificationCenter.default.removeObserver(self, name: name, object: window)
+            }
+        }
+        stopAnimation()
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window else { return }
+        for name in Self.visibilityNotifications {
+            NotificationCenter.default.addObserver(self, selector: #selector(windowVisibilityChanged(_:)), name: name, object: window)
+        }
+        for name in Self.stopNotifications {
+            NotificationCenter.default.addObserver(self, selector: #selector(stopAnimation(_:)), name: name, object: window)
+        }
+        updateAnimation()
+    }
+
+    @objc private func windowVisibilityChanged(_ notification: Notification) {
+        // Reopening can post the notification before orderFront finishes.
+        DispatchQueue.main.async { [weak self] in self?.updateAnimation() }
+    }
+
+    private func updateAnimation() {
+        guard !paused, let window, window.isVisible, !window.isMiniaturized,
+              window.occlusionState.contains(.visible) else { stopAnimation(); return }
+        guard animationTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 24.0, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.simulation.update(deltaTime: 1.0 / 24.0)
+            self.needsDisplay = true
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        animationTimer = timer
+    }
+
+    @objc private func stopAnimation(_ notification: Notification? = nil) {
+        animationTimer?.invalidate()
+        animationTimer = nil
+    }
+
+    deinit { animationTimer?.invalidate() }
 }

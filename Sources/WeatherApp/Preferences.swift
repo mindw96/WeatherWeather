@@ -1,10 +1,18 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import Combine
 import WeatherCore
 
 final class Preferences: ObservableObject {
     private let defaults: UserDefaults
-    private var snowmanPositions: [String: SnowmanPosition]
+    @Published var editingSnowmanDisplayID: String?
+    @Published var showsLiveActivity: Bool {
+        didSet { defaults.set(showsLiveActivity, forKey: "showsLiveActivity") }
+    }
+    @Published private(set) var snowmanPositions: [String: SnowmanPosition]
     @Published var mode: WeatherMode { didSet { defaults.set(mode.rawValue, forKey: "mode") } }
     @Published var intensity: Double { didSet { defaults.set(intensity, forKey: "intensity") } }
     @Published var wind: Double { didSet { saveWind() } }
@@ -15,9 +23,11 @@ final class Preferences: ObservableObject {
     @Published var snowmanAppearance: SnowmanAppearance {
         didSet { if let data = try? JSONEncoder().encode(snowmanAppearance) { defaults.set(data, forKey: "snowmanAppearance") } }
     }
+#if os(macOS)
     @Published var globalShortcutEnabled: Bool { didSet { defaults.set(globalShortcutEnabled, forKey: "globalShortcutEnabled") } }
     @Published var globalShortcut: GlobalShortcut { didSet { defaults.set(globalShortcut.rawValue, forKey: "globalShortcut") } }
     @Published var showSettingsOnLaunch: Bool { didSet { defaults.set(showSettingsOnLaunch, forKey: "showSettingsOnLaunch") } }
+#endif
     @Published var liveWeatherEnabled: Bool { didSet { defaults.set(liveWeatherEnabled, forKey: "liveWeatherEnabled") } }
     @Published var weatherCity: WeatherCity? {
         didSet {
@@ -36,13 +46,17 @@ final class Preferences: ObservableObject {
     @Published var paused = false {
         didSet { if !paused { pauseTimer?.invalidate(); pauseTimer = nil; pauseUntil = nil } }
     }
-    @Published private(set) var pauseUntil: Date?
+    @Published private(set) var pauseUntil: Date? {
+        didSet { defaults.set(pauseUntil, forKey: "pauseUntil") }
+    }
     private var pauseTimer: Timer?
+    private var clockObserver: AnyCancellable?
     @Published var detectedWindows = 0
     @Published var clearVersion = 0
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        showsLiveActivity = defaults.bool(forKey: "showsLiveActivity")
         snowmanPositions = defaults.data(forKey: "snowmanPositions")
             .flatMap { try? JSONDecoder().decode([String: SnowmanPosition].self, from: $0) } ?? [:]
         mode = WeatherMode(rawValue: defaults.string(forKey: "mode") ?? "snow") ?? .snow
@@ -55,9 +69,11 @@ final class Preferences: ObservableObject {
         movementReactionEnabled = defaults.object(forKey: "movementReactionEnabled") as? Bool ?? true
         excludedApplications = defaults.dictionary(forKey: "excludedApplications") as? [String: String] ?? [:]
         snowmanAppearance = defaults.data(forKey: "snowmanAppearance").flatMap { try? JSONDecoder().decode(SnowmanAppearance.self, from: $0) } ?? .init()
+#if os(macOS)
         globalShortcutEnabled = defaults.bool(forKey: "globalShortcutEnabled")
         globalShortcut = GlobalShortcut(rawValue: defaults.string(forKey: "globalShortcut") ?? "") ?? .p
         showSettingsOnLaunch = defaults.object(forKey: "showSettingsOnLaunch") as? Bool ?? true
+#endif
         liveWeatherEnabled = defaults.bool(forKey: "liveWeatherEnabled")
         weatherCity = defaults.data(forKey: "weatherCity").flatMap { try? JSONDecoder().decode(WeatherCity.self, from: $0) }
             .flatMap { $0.isValid ? $0 : nil }
@@ -67,6 +83,23 @@ final class Preferences: ObservableObject {
         showEffectsOnFocusedWindow = defaults.object(forKey: "showEffectsOnFocusedWindow") == nil ? true : defaults.bool(forKey: "showEffectsOnFocusedWindow")
         showSnowman = defaults.object(forKey: "showSnowman") == nil ? true : defaults.bool(forKey: "showSnowman")
         disabledDisplayIDs = Set(defaults.stringArray(forKey: "disabledDisplayIDs") ?? [])
+#if os(macOS)
+        let wake = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+#else
+        let wake = NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+            .merge(with: NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification))
+#endif
+        clockObserver = wake
+            .merge(with: NotificationCenter.default.publisher(for: .NSSystemClockDidChange))
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.schedulePauseEnd() }
+        if let end = defaults.object(forKey: "pauseUntil") as? Date, end.timeIntervalSinceNow > 0 {
+            pauseUntil = end
+            paused = true
+            schedulePauseEnd()
+        } else {
+            defaults.removeObject(forKey: "pauseUntil")
+        }
     }
 
     private static func finite(_ value: Double, range: ClosedRange<Double>, fallback: Double) -> Double {
@@ -81,10 +114,16 @@ final class Preferences: ObservableObject {
 
     func pause(for seconds: TimeInterval) {
         guard seconds.isFinite, seconds > 0 else { return }
-        pauseTimer?.invalidate()
-        paused = true
         pauseUntil = Date().addingTimeInterval(seconds)
-        let timer = Timer(timeInterval: seconds, repeats: false) { [weak self] _ in self?.paused = false }
+        paused = true
+        schedulePauseEnd()
+    }
+
+    private func schedulePauseEnd() {
+        guard let end = pauseUntil else { return }
+        pauseTimer?.invalidate()
+        guard end > Date() else { paused = false; return }
+        let timer = Timer(fire: end, interval: 0, repeats: false) { [weak self] _ in self?.schedulePauseEnd() }
         RunLoop.main.add(timer, forMode: .common)
         pauseTimer = timer
     }

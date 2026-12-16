@@ -15,5 +15,6 @@
   <key>LSUIElement</key><false/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSSupportsLiveActivities</key><true/>
   <key>ITSAppUsesNonExemptEncryption</key><false/>
 </dict></plist>

@@ -64,15 +64,22 @@ public struct FullScreenPolicy: Sendable {
         guard width.isFinite, height.isFinite, width > 0, height > 1 else { return [] }
         let screenFillingIDs = Set(windows.filter(isScreenFilling).map(\.id))
         let excludedIDs = accumulateOnFullScreen ? Set<UInt32>() : screenFillingIDs
-        var surfaces = visibleTopSegments(for: windows).map { original in
-            var surface = original
-            if screenFillingIDs.contains(surface.id) { surface.cornerRadius = 0 }
-            if accumulateOnFullScreen, screenFillingIDs.contains(surface.id), surface.y < 20 {
-                surface.y = min(20, height - 1)
+        let geometry = windows.map { original in
+            var window = original
+            if screenFillingIDs.contains(window.id) { window.cornerRadius = 0 }
+            return window
+        }
+        var surfaces = visibleTopSegments(for: geometry) { window -> Double? in
+            guard !excludedIDs.contains(window.id) else { return nil }
+            if accumulateOnFullScreen, screenFillingIDs.contains(window.id), window.y < 20 {
+                return min(20, height - 1)
             }
+            return window.y
+        }.compactMap { original -> Surface? in
+            guard original.y + original.cornerRadius > 0, original.y < height else { return nil }
+            var surface = original
+            surface.clipEdge(toHeight: height)
             return surface
-        }.filter {
-            !excludedIDs.contains($0.id) && $0.y >= 1 && $0.y < height
         }
         if excludedIDs.isEmpty {
             surfaces.append(Surface(id: 0, x: 0, y: height - 1, width: width))
