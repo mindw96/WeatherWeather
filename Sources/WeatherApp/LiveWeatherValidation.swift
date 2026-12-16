@@ -39,8 +39,16 @@ private final class WeatherValidationURLProtocol: URLProtocol, @unchecked Sendab
         func value(_ name: String) -> String { query.first { $0.name == name }?.value ?? "" }
         let data: Data
         if url.host == "geocoding-api.open-meteo.com" {
+            let city: String
+            switch value("language") {
+            case "ko": city = "서울"
+            case "en": city = "Seoul"
+            default:
+                client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+                return
+            }
             data = Data("""
-            {"results":[{"id":1,"name":"서울","country":"대한민국","latitude":37.5,"longitude":127}]}
+            {"results":[{"id":1,"name":"\(city)","latitude":37.5,"longitude":127}]}
             """.utf8)
         } else {
             let latitude = value("latitude"), longitude = value("longitude")
@@ -66,6 +74,7 @@ enum LiveWeatherValidation {
     @MainActor
     static func run(to path: String) async {
         WeatherValidationURLProtocol.reset()
+        let korean = Bundle.main.preferredLocalizations.first == "ko"
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [WeatherValidationURLProtocol.self]
         let session = URLSession(configuration: config)
@@ -99,6 +108,7 @@ enum LiveWeatherValidation {
         service.configure(enabled: true, city: city, fallback: .autumn)
         await finishRequest()
         checks["validRainApplied"] = modes.last == .rain && service.lastUpdated == time && !service.isFetching
+        checks["localizedRainStatus"] = service.status.hasPrefix(korean ? "비" : "Rain")
         let count = WeatherValidationURLProtocol.requests
         service.refresh()
         await waitForReply()
@@ -115,7 +125,7 @@ enum LiveWeatherValidation {
 
         time = time.addingTimeInterval(1_801)
         service.configure(enabled: true, city: city, fallback: .autumn)
-        checks["oldObservationFallsBack"] = modes.last == .autumn && service.status.contains("1시간")
+        checks["oldObservationFallsBack"] = modes.last == .autumn && service.status.contains(korean ? "1시간" : "an hour")
 
         let beforeDisable = WeatherValidationURLProtocol.requests
         service.configure(enabled: true, city: nextCity, fallback: .confetti)
@@ -136,6 +146,7 @@ enum LiveWeatherValidation {
         service.search("서울")
         await finishRequest()
         checks["geocodingReturnsValidatedCity"] = service.searchResults.count == 1 && service.searchResults[0].isValid
+        checks["geocodingMatchesAppLanguage"] = service.searchResults.first?.name == (korean ? "서울" : "Seoul")
         let beforeSearchDisable = WeatherValidationURLProtocol.requests
         service.search("서울")
         let pendingSearchStarted = await requestStarted(after: beforeSearchDisable)
@@ -146,7 +157,9 @@ enum LiveWeatherValidation {
         WeatherValidationURLProtocol.failRequests()
         service.configure(enabled: true, city: city, fallback: .confetti)
         await finishRequest()
-        checks["HTTPFailureUsesFallbackAndExplains"] = modes.last == .confetti && service.status.contains("기본 효과") && !service.isFetching
+        checks["HTTPFailureUsesFallbackAndExplains"] = modes.last == .confetti && !service.isFetching
+            && service.status.contains(korean ? "기본 효과" : "default effect")
+            && service.status.hasPrefix(LiveWeatherError.invalidResponse.localizedDescription)
 
         let before = WeatherValidationURLProtocol.requests
         var appliedInValidation = false
@@ -219,6 +232,7 @@ enum LiveWeatherValidation {
         clockService.configure(enabled: false, city: nil, fallback: .autumn)
 
         let report: [String: Any] = ["checks": checks, "passed": checks.values.allSatisfy { $0 },
+                                   "appLanguage": korean ? "ko" : "en",
                                    "network": "Session-scoped URLProtocol fixtures only; no live API requests."]
         do {
             let destination = URL(fileURLWithPath: path)

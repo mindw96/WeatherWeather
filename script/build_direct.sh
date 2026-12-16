@@ -39,3 +39,5 @@ if [[ "$IDENTITY" != "-" ]]; then SIGN_OPTIONS+=(--options runtime --timestamp);
 /usr/bin/codesign "${SIGN_OPTIONS[@]}" "$APP_BUNDLE"
 /usr/bin/codesign --verify --deep --strict "$APP_BUNDLE"
 /usr/bin/python3 "$ROOT_DIR/script/verify_widgets.py" "$APP_BUNDLE"
+/usr/bin/python3 "$ROOT_DIR/script/verify_localizations.py" "$APP_BUNDLE" \
+  --extracted "$CACHE_ROOT/xcode/Build/Intermediates.noindex/WindowWeatherDirect.build/$CONFIGURATION"

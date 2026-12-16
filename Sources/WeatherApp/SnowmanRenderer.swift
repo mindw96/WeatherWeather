@@ -9,11 +9,11 @@ enum SnowmanColor: String, Codable, CaseIterable {
 
     var title: String {
         switch self {
-        case .navy: return "남색"
-        case .teal: return "청록"
-        case .red: return "빨강"
-        case .plum: return "자주"
-        case .gold: return "노랑"
+        case .navy: return String(localized: "Navy")
+        case .teal: return String(localized: "Teal")
+        case .red: return String(localized: "Red")
+        case .plum: return String(localized: "Plum")
+        case .gold: return String(localized: "Gold")
         }
     }
 

@@ -38,7 +38,7 @@ import WeatherCore
         window.isReleasedWhenClosed = false
         window.contentView = canvas
         window.appearance = NSAppearance(named: .darkAqua)
-        let scene = WeatherView(frame: NSRect(x: 0, y: 0, width: 810, height: 800))
+        let scene = WeatherView(frame: NSRect(x: 0, y: 0, width: frame.width - SettingsView.panelWidth * 0.92 - 32, height: 800))
         scene.demoBackground = true
         scene.simulation.setSurfaces([
             Surface(id: 1, x: 60, y: 285, width: 360, cornerRadius: WindowTracker.estimatedCornerRadius),
@@ -51,7 +51,7 @@ import WeatherCore
         title.textColor = .white
         title.frame = NSRect(x: 40, y: 716, width: 720, height: 48)
         canvas.addSubview(title)
-        let caption = NSTextField(labelWithString: "쌓임쌓임 · 효과 미리보기")
+        let caption = NSTextField(labelWithString: String(localized: "Window Weather · Effect Preview"))
         caption.textColor = .secondaryLabelColor
         caption.font = .systemFont(ofSize: 16)
         caption.frame = NSRect(x: 42, y: 680, width: 700, height: 28)
@@ -60,8 +60,10 @@ import WeatherCore
             weather: delegate.weather, login: delegate.login, shortcuts: delegate.shortcuts,
             selectMode: { delegate.preferences.mode = $0 }, clear: {})
         let host = NSHostingView(rootView: settings)
-        host.frame = NSRect(x: 838, y: 24, width: 414, height: 752)
-        host.setBoundsSize(NSSize(width: 450, height: 818))
+        let scale: CGFloat = 0.92
+        let width = SettingsView.panelWidth * scale
+        host.frame = NSRect(x: frame.width - width - 16, y: 24, width: width, height: 752)
+        host.setBoundsSize(NSSize(width: SettingsView.panelWidth, height: 752 / scale))
         canvas.addSubview(host)
         window.orderFrontRegardless()
         var results: [[String: Any]] = []

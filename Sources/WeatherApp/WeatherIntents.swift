@@ -4,23 +4,14 @@ import Foundation
 enum WeatherChoice: String, AppEnum, CaseIterable, Codable {
     case snow, rain, autumn, cherryBlossom, bubbles, confetti, fireflies, stardust
 
-    static var typeDisplayRepresentation: TypeDisplayRepresentation { "날씨 효과" }
+    static var typeDisplayRepresentation: TypeDisplayRepresentation { "Weather Effect" }
     static var caseDisplayRepresentations: [Self: DisplayRepresentation] {
-        [.snow: "눈", .rain: "비", .autumn: "낙엽", .cherryBlossom: "벚꽃",
-         .bubbles: "비눗방울", .confetti: "색종이", .fireflies: "반딧불", .stardust: "별가루"]
+        [.snow: "Snow", .rain: "Rain", .autumn: "Autumn Leaves", .cherryBlossom: "Cherry Blossoms",
+         .bubbles: "Bubbles", .confetti: "Confetti", .fireflies: "Fireflies", .stardust: "Stardust"]
     }
-    var title: String {
-        switch self {
-        case .snow: return "눈"
-        case .rain: return "비"
-        case .autumn: return "낙엽"
-        case .cherryBlossom: return "벚꽃"
-        case .bubbles: return "비눗방울"
-        case .confetti: return "색종이"
-        case .fireflies: return "반딧불"
-        case .stardust: return "별가루"
-        }
-    }
+
+    var title: String { String(localized: localizedStringResource) }
+
     var symbol: String {
         switch self {
         case .snow: return "cloud.snow.fill"
@@ -52,8 +43,10 @@ enum WeatherCommandError: LocalizedError {
     case automaticUnavailable, unavailable
     var errorDescription: String? {
         switch self {
-        case .automaticUnavailable: return "쌓임쌓임에서 실제 날씨 연동을 켜고 도시를 먼저 선택해 주세요."
-        case .unavailable: return "쌓임쌓임을 열고 다시 시도해 주세요."
+        case .automaticUnavailable:
+            return String(localized: "Turn on Live Weather in Window Weather and choose a city first.")
+        case .unavailable:
+            return String(localized: "Open Window Weather and try again.")
         }
     }
 }
@@ -77,10 +70,10 @@ import AppKit
 #endif
 
 struct ChooseWeatherIntent: AppIntent {
-    static var title: LocalizedStringResource = "날씨 효과 바꾸기"
-    static var description = IntentDescription("원하는 효과를 선택합니다. 실제 날씨 연동 중에는 30분 동안 유지합니다.")
-    @Parameter(title: "효과") var mode: WeatherChoice
-    static var parameterSummary: some ParameterSummary { Summary("\(\.$mode) 효과로 바꾸기") }
+    static var title: LocalizedStringResource = "Change Effect"
+    static var description = IntentDescription("Choose an effect. If Live Weather is on, your choice lasts for 30 minutes.")
+    @Parameter(title: "Effect") var mode: WeatherChoice
+    static var parameterSummary: some ParameterSummary { Summary("Change effect to \(\.$mode)") }
     init() {}
     init(mode: WeatherChoice) { self.mode = mode }
 
@@ -91,8 +84,8 @@ struct ChooseWeatherIntent: AppIntent {
 }
 
 struct HideWeatherIntent: AppIntent {
-    static var title: LocalizedStringResource = "30분 동안 숨기기"
-    static var description = IntentDescription("쌓임쌓임의 효과를 30분간 숨겼다가 다시 표시합니다.")
+    static var title: LocalizedStringResource = "Hide for 30 Minutes"
+    static var description = IntentDescription("Hide effects for 30 minutes, then show them again.")
     func perform() async throws -> some IntentResult {
         try await runWeatherCommand(.hide)
         return .result()
@@ -100,8 +93,8 @@ struct HideWeatherIntent: AppIntent {
 }
 
 struct ShowWeatherIntent: AppIntent {
-    static var title: LocalizedStringResource = "지금 다시 표시"
-    static var description = IntentDescription("숨김을 해제하고 선택한 효과를 다시 표시합니다.")
+    static var title: LocalizedStringResource = "Show Now"
+    static var description = IntentDescription("Show the selected effect again.")
     func perform() async throws -> some IntentResult {
         try await runWeatherCommand(.show)
         return .result()
@@ -109,8 +102,8 @@ struct ShowWeatherIntent: AppIntent {
 }
 
 struct ResumeAutomaticWeatherIntent: AppIntent {
-    static var title: LocalizedStringResource = "자동 날씨 연동 재개"
-    static var description = IntentDescription("직접 선택한 효과를 해제하고 이미 설정한 도시의 실제 날씨로 돌아갑니다.")
+    static var title: LocalizedStringResource = "Resume Live Weather"
+    static var description = IntentDescription("Stop the manual effect and use the weather in your selected city again.")
     func perform() async throws -> some IntentResult {
         try await runWeatherCommand(.automatic)
         return .result()
@@ -139,14 +132,14 @@ extension ResumeAutomaticWeatherIntent: ToolIntent {}
 struct WeatherShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: ChooseWeatherIntent(),
-                    phrases: ["\(.applicationName)에서 \(\.$mode) 효과로 바꿔 줘", "\(.applicationName) 효과 바꾸기"],
-                    shortTitle: "효과 바꾸기", systemImageName: "cloud.sun.fill")
-        AppShortcut(intent: HideWeatherIntent(), phrases: ["\(.applicationName) 30분 동안 숨겨 줘"],
-                    shortTitle: "30분 숨기기", systemImageName: "pause.circle")
-        AppShortcut(intent: ShowWeatherIntent(), phrases: ["\(.applicationName) 다시 표시해 줘"],
-                    shortTitle: "지금 다시 표시", systemImageName: "play.circle")
-        AppShortcut(intent: ResumeAutomaticWeatherIntent(), phrases: ["\(.applicationName) 자동 날씨로 돌아가 줘"],
-                    shortTitle: "자동 연동 재개", systemImageName: "arrow.clockwise")
+                    phrases: ["Switch \(.applicationName) to \(\.$mode)", "Change the effect in \(.applicationName)"],
+                    shortTitle: "Change Effect", systemImageName: "cloud.sun.fill")
+        AppShortcut(intent: HideWeatherIntent(), phrases: ["Hide \(.applicationName) for 30 minutes"],
+                    shortTitle: "Hide for 30 Min", systemImageName: "pause.circle")
+        AppShortcut(intent: ShowWeatherIntent(), phrases: ["Show \(.applicationName) again"],
+                    shortTitle: "Show Now", systemImageName: "play.circle")
+        AppShortcut(intent: ResumeAutomaticWeatherIntent(), phrases: ["Resume live weather in \(.applicationName)"],
+                    shortTitle: "Resume Weather", systemImageName: "arrow.clockwise")
     }
 }
 #endif

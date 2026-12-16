@@ -153,17 +153,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: AppIdentity.displayName, action: nil, keyEquivalent: "")
         menu.addItem(.separator())
         for (index, weather) in WeatherMode.allCases.enumerated() {
-            let item = menu.addItem(withTitle: "\(weather.title) 표시", action: #selector(selectWeather(_:)), keyEquivalent: String(index + 1))
+            let item = menu.addItem(withTitle: String(localized: "Show \(weather.title)"), action: #selector(selectWeather(_:)), keyEquivalent: String(index + 1))
             item.representedObject = weather.rawValue
             item.state = mode == weather ? .on : .off
             item.image = NSImage(systemSymbolName: weather.symbol, accessibilityDescription: nil)
         }
-        menu.addItem(withTitle: paused ? "다시 내리기" : "잠시 멈추기", action: #selector(togglePause), keyEquivalent: "p")
-        menu.addItem(withTitle: "30분 동안 숨기기", action: #selector(pauseForThirtyMinutes), keyEquivalent: "")
-        menu.addItem(withTitle: "쌓인 흔적 지우기", action: #selector(clear), keyEquivalent: "k")
+        menu.addItem(withTitle: paused ? String(localized: "Resume") : String(localized: "Pause"), action: #selector(togglePause), keyEquivalent: "p")
+        menu.addItem(withTitle: String(localized: "Hide for 30 Minutes"), action: #selector(pauseForThirtyMinutes), keyEquivalent: "")
+        menu.addItem(withTitle: String(localized: "Clear Accumulation"), action: #selector(clear), keyEquivalent: "k")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "설정…", action: #selector(showSettings), keyEquivalent: ",")
-        menu.addItem(withTitle: "종료", action: #selector(quit), keyEquivalent: "q")
+        menu.addItem(withTitle: String(localized: "Settings…"), action: #selector(showSettings), keyEquivalent: ",")
+        menu.addItem(withTitle: String(localized: "Quit"), action: #selector(quit), keyEquivalent: "q")
         for item in menu.items where item.action != nil { item.target = self }
 #if !APP_STORE
         menu.insertItem(updater.menuItem(), at: menu.numberOfItems - 1)
@@ -177,31 +177,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let applicationItem = mainMenu.addItem(withTitle: AppIdentity.displayName, action: nil, keyEquivalent: "")
         let applicationMenu = NSMenu(title: AppIdentity.displayName)
         applicationItem.submenu = applicationMenu
-        let settings = applicationMenu.addItem(withTitle: "설정…", action: #selector(showSettings), keyEquivalent: ",")
+        let settings = applicationMenu.addItem(withTitle: String(localized: "Settings…"), action: #selector(showSettings), keyEquivalent: ",")
         settings.target = self
 #if !APP_STORE
         applicationMenu.addItem(updater.menuItem())
 #endif
         applicationMenu.addItem(.separator())
-        applicationMenu.addItem(withTitle: "\(AppIdentity.displayName) 가리기", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        let hideOthers = applicationMenu.addItem(withTitle: "다른 앱 가리기", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        applicationMenu.addItem(withTitle: String(localized: "Hide \(AppIdentity.displayName)"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let hideOthers = applicationMenu.addItem(withTitle: String(localized: "Hide Others"), action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         hideOthers.keyEquivalentModifierMask = [.command, .option]
-        applicationMenu.addItem(withTitle: "모두 보기", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        applicationMenu.addItem(withTitle: String(localized: "Show All"), action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         applicationMenu.addItem(.separator())
-        applicationMenu.addItem(withTitle: "\(AppIdentity.displayName) 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        applicationMenu.addItem(withTitle: String(localized: "Quit \(AppIdentity.displayName)"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
-        let windowItem = mainMenu.addItem(withTitle: "윈도우", action: nil, keyEquivalent: "")
-        let windowMenu = NSMenu(title: "윈도우")
+        let windowItem = mainMenu.addItem(withTitle: String(localized: "Window"), action: nil, keyEquivalent: "")
+        let windowMenu = NSMenu(title: String(localized: "Window"))
         windowItem.submenu = windowMenu
-        windowMenu.addItem(withTitle: "최소화", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        windowMenu.addItem(withTitle: "닫기", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowMenu.addItem(withTitle: String(localized: "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: String(localized: "Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         NSApp.mainMenu = mainMenu
         NSApp.windowsMenu = windowMenu
     }
 
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
-        let item = menu.addItem(withTitle: "설정 열기…", action: #selector(showSettings), keyEquivalent: "")
+        let item = menu.addItem(withTitle: String(localized: "Open Settings…"), action: #selector(showSettings), keyEquivalent: "")
         item.target = self
         return menu
     }
@@ -271,8 +271,8 @@ extension AppDelegate: NSMenuDelegate {
         let minutes = max(1, Int(ceil(deadline.end.timeIntervalSinceNow / 60)))
         let title: String
         switch deadline.kind {
-        case .hidden: title = "숨김 · \(minutes)분 남음 · 지금 다시 표시"
-        case .manual(let mode): title = "\(mode.title) 유지 · \(minutes)분 남음 · 자동 연동 재개"
+        case .hidden: title = String(localized: "Hidden · \(minutes) min left · Show Now")
+        case .manual(let mode): title = String(localized: "\(mode.title) · \(minutes) min left · Resume Live Weather")
         }
         let item = menu.insertItem(withTitle: title, action: #selector(endCountdown(_:)), keyEquivalent: "", at: 1)
         item.tag = countdownTag

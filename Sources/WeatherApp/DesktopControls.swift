@@ -46,7 +46,7 @@ final class GlobalShortcutService: ObservableObject {
                 Unmanaged<GlobalShortcutService>.fromOpaque(context).takeUnretainedValue().onToggle()
                 return noErr
             }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
-            guard status == noErr else { error = "단축키를 준비하지 못했습니다. (\(status))"; return }
+            guard status == noErr else { error = String(localized: "Couldn’t set up the keyboard shortcut. (\(status))"); return }
         }
         let result = RegisterEventHotKey(shortcut.keyCode, UInt32(controlKey | optionKey | cmdKey),
                                         EventHotKeyID(signature: 0x57575448, id: 1), GetApplicationEventTarget(), 0, &hotKey)
@@ -54,7 +54,7 @@ final class GlobalShortcutService: ObservableObject {
         if !registered {
             if let handler { RemoveEventHandler(handler) }
             handler = nil
-            error = "이 단축키를 등록할 수 없습니다. 다른 조합을 선택해 주세요. (\(result))"
+            error = String(localized: "This shortcut is unavailable. Choose another combination. (\(result))")
         }
     }
 
@@ -94,7 +94,7 @@ final class LoginItemService: ObservableObject {
             refresh()
             return enabled == requested
         } catch {
-            self.error = "자동 실행 설정을 바꾸지 못했습니다: \(error.localizedDescription)"
+            self.error = String(localized: "Couldn’t change the login setting. \(error.localizedDescription)")
             refresh()
             return false
         }

@@ -24,11 +24,14 @@ extension WeatherMode {
 #endif
     var accumulationLabel: String {
         switch self {
-        case .rain: return "창 위에 빗물 고이기"
-        case .bubbles: return "창 위에 비눗방울 머무르기"
-        case .fireflies: return "창 위에 반딧불 머무르기"
-        case .stardust: return "창 위에 별가루 반짝이기"
-        default: return "창 위에 \(title) 쌓기"
+        case .rain: return String(localized: "Let rain pool on windows")
+        case .bubbles: return String(localized: "Let bubbles rest on windows")
+        case .fireflies: return String(localized: "Let fireflies land on windows")
+        case .stardust: return String(localized: "Let stardust sparkle on windows")
+        case .snow: return String(localized: "Let snow settle on windows")
+        case .autumn: return String(localized: "Let leaves gather on windows")
+        case .cherryBlossom: return String(localized: "Let petals settle on windows")
+        case .confetti: return String(localized: "Let confetti collect on windows")
         }
     }
 

@@ -1,5 +1,6 @@
 name: WindowWeather
 options:
+  developmentLanguage: en
   bundleIdPrefix: org.windowweather
   deploymentTarget:
     macOS: "14.0"
@@ -9,6 +10,7 @@ configFiles:
 settings:
   base:
     SWIFT_VERSION: "5.0"
+    SWIFT_EMIT_LOC_STRINGS: YES
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     DEVELOPMENT_TEAM: 4J7HGK26PF
 targets:
@@ -28,6 +30,9 @@ targets:
     deploymentTarget: "27.3"
     sources:
       - Extensions/WeatherWidgets
+      - path: Resources
+        buildPhase: resources
+        includes: ["**/InfoPlist.strings", "**/Localizable.strings"]
       - Config/Extensions/PrivacyInfo.xcprivacy
       - Sources/WeatherApp/WeatherIntents.swift
       - Sources/WeatherApp/WeatherActivityAttributes.swift
@@ -47,6 +52,8 @@ targets:
     platform: macOS
     sources:
       - Sources/WeatherApp
+      - path: Config/IntentLocalization
+        buildPhase: resources
       - path: Resources
         buildPhase: resources
         excludes: [".DS_Store"]

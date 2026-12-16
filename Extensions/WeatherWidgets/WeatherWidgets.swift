@@ -58,16 +58,18 @@ private struct ActivityPresentation {
     private var state: WeatherActivityAttributes.ContentState { context.state }
     private var choice: WeatherChoice? { WeatherChoice(rawValue: state.mode) }
     private var title: String {
-        if context.isStale { return "설정 시간 종료" }
-        return state.isHidden ? "효과 숨김" : "\(choice?.title ?? "효과") 유지 중"
+        if context.isStale { return String(localized: "Timer Ended") }
+        if state.isHidden { return String(localized: "Effects Hidden") }
+        let effect = choice?.title ?? String(localized: "Effect")
+        return String(localized: "Showing \(effect)")
     }
     private var symbol: String {
         if context.isStale { return "checkmark.circle.fill" }
         return state.isHidden ? "pause.circle.fill" : choice?.symbol ?? "sparkles"
     }
     private var deadline: Text {
-        state.isHidden ? Text("\(state.end, style: .time)에 다시 표시")
-            : Text("\(state.end, style: .time)에 자동 연동 재개")
+        state.isHidden ? Text("Effects return at \(state.end, style: .time)")
+            : Text("Live Weather resumes at \(state.end, style: .time)")
     }
     private var description: Text {
         context.isStale ? Text(title) : Text("\(title), \(deadline)")
@@ -101,9 +103,9 @@ private struct ActivityPresentation {
     @ViewBuilder var action: some View {
         if !context.isStale {
             if state.isHidden {
-                Button("지금 다시 표시", intent: ShowWeatherIntent())
+                Button("Show Now", intent: ShowWeatherIntent())
             } else {
-                Button("자동 연동 재개", intent: ResumeAutomaticWeatherIntent())
+                Button("Resume Weather", intent: ResumeAutomaticWeatherIntent())
             }
         }
     }

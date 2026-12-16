@@ -1,0 +1,5 @@
+"Switch ${applicationName} to ${mode}" = "${applicationName}에서 ${mode} 효과로 바꿔 줘";
+"Change the effect in ${applicationName}" = "${applicationName} 효과 바꾸기";
+"Hide ${applicationName} for 30 minutes" = "${applicationName} 30분 동안 숨겨 줘";
+"Show ${applicationName} again" = "${applicationName} 다시 표시해 줘";
+"Resume live weather in ${applicationName}" = "${applicationName} 자동 날씨로 돌아가 줘";

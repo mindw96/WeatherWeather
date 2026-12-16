@@ -1,0 +1,5 @@
+"Switch ${applicationName} to ${mode}" = "Switch ${applicationName} to ${mode}";
+"Change the effect in ${applicationName}" = "Change the effect in ${applicationName}";
+"Hide ${applicationName} for 30 minutes" = "Hide ${applicationName} for 30 minutes";
+"Show ${applicationName} again" = "Show ${applicationName} again";
+"Resume live weather in ${applicationName}" = "Resume live weather in ${applicationName}";

@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import WeatherCore
 
 struct SettingsView: View {
+    static let panelWidth: CGFloat = AppIdentity.usesKorean ? 450 : 504
     @ObservedObject var preferences: Preferences
     @ObservedObject var updater: AppUpdater
     @ObservedObject var weather: LiveWeatherService
@@ -22,10 +23,10 @@ struct SettingsView: View {
             content.padding(24)
         }
         .padding(.bottom, 24)
-        .frame(width: 450, height: min(820, max(320, (screens.map { $0.visibleFrame.height }.min() ?? 900) - 100)))
+        .frame(width: Self.panelWidth, height: min(820, max(320, (screens.map { $0.visibleFrame.height }.min() ?? 900) - 100)))
         .background(Color(nsColor: .windowBackgroundColor))
         .overlay(alignment: .bottomTrailing) {
-            Text("버전 \(AppIdentity.version)")
+            Text(String(localized: "Version \(AppIdentity.version)"))
                 .font(.caption).foregroundStyle(.secondary)
                 .padding(.trailing, 24).padding(.bottom, 6)
         }
@@ -48,7 +49,7 @@ struct SettingsView: View {
                 .frame(height: 160)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .overlay(alignment: .topTrailing) {
-                    Text("미리보기").font(.caption2).foregroundStyle(.white.opacity(0.5)).padding(10)
+                    Text("Preview").font(.caption2).foregroundStyle(.white.opacity(0.5)).padding(10)
                 }
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 6) {
@@ -58,6 +59,7 @@ struct SettingsView: View {
                         set: { if $0 { selectMode(mode) } }
                     )) {
                         Label(mode.title, systemImage: mode.symbol)
+                            .lineLimit(1).minimumScaleFactor(0.85)
                             .frame(maxWidth: .infinity)
                     }
                     .toggleStyle(.button)
@@ -65,7 +67,7 @@ struct SettingsView: View {
                 }
             }
 
-            GroupBox("효과를 표시할 모니터") {
+            GroupBox("Displays") {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(screens.enumerated()), id: \.element) { index, screen in
                         Toggle(isOn: Binding(
@@ -84,8 +86,8 @@ struct SettingsView: View {
                         .help(screen.localizedName)
                     }
                     Text(hasSelectedDisplay
-                         ? "선택한 모니터에만 날씨 효과와 눈사람을 표시합니다."
-                         : "선택한 모니터가 없어요. 표시할 모니터를 켜 주세요.")
+                         ? String(localized: "Effects and the snowman appear only on the displays you select.")
+                         : String(localized: "Select a display to show effects."))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -95,45 +97,45 @@ struct SettingsView: View {
 
             VStack(spacing: 15) {
                 HStack {
-                    Text("내리는 양").frame(width: 72, alignment: .leading)
-                    Slider(value: $preferences.intensity, in: 0...1)
+                    Text("Intensity").frame(width: 72, alignment: .leading)
+                    Slider(value: $preferences.intensity, in: 0...1).accessibilityLabel("Intensity")
                     Text("\(Int(preferences.intensity * 100))%")
                         .monospacedDigit().foregroundStyle(.secondary).frame(width: 38, alignment: .trailing)
                 }
                 HStack {
-                    Text("바람 방향").frame(width: 72, alignment: .leading)
-                    Picker("바람 방향", selection: $preferences.wind) {
-                        Text("← 왼쪽").tag(-1.0)
-                        Text("가운데(없음)").tag(0.0)
-                        Text("오른쪽 →").tag(1.0)
+                    Text("Wind").frame(width: 72, alignment: .leading)
+                    Picker("Wind", selection: $preferences.wind) {
+                        Text("← Left").tag(-1.0)
+                        Text("None").tag(0.0)
+                        Text("Right →").tag(1.0)
                     }.pickerStyle(.segmented).labelsHidden()
                 }
                 HStack {
-                    Text("바람 세기").frame(width: 72, alignment: .leading)
-                    Slider(value: $preferences.windStrength, in: 0...1)
+                    Text("Strength").frame(width: 72, alignment: .leading)
+                    Slider(value: $preferences.windStrength, in: 0...1).accessibilityLabel("Strength")
                     Text("\(Int(preferences.windStrength * 100))%")
                         .monospacedDigit().foregroundStyle(.secondary).frame(width: 38, alignment: .trailing)
                 }
                 .disabled(preferences.wind == 0)
-                .help("가운데(없음)에서는 바람이 불지 않습니다. 방향을 다시 고르면 저장된 세기를 사용합니다.")
-                Toggle("창과 바람에 쌓인 효과가 반응", isOn: $preferences.movementReactionEnabled)
+                .help("Choose None to stop the wind. Choose a direction to restore the previous strength.")
+                Toggle("React to window movement and wind", isOn: $preferences.movementReactionEnabled)
                     .toggleStyle(.switch)
-                    .help("창을 움직이면 눈 조각이 떨어지고, 강한 바람에 쌓인 잎과 꽃잎이 다시 날립니다.")
+                    .help("Moving a window shakes snow loose. Strong winds lift leaves and petals back into the air.")
                 Toggle(preferences.mode.accumulationLabel, isOn: $preferences.accumulation)
                     .toggleStyle(.switch)
-                Toggle("눈사람 표시", isOn: $preferences.showSnowman)
+                Toggle("Show Snowman", isOn: $preferences.showSnowman)
                     .toggleStyle(.switch)
                     .disabled(preferences.mode != .snow)
-                    .help("눈 모드에서 눈사람을 표시합니다. 마우스로 끌어 위치를 옮길 수 있습니다.")
-                Toggle("전체 화면에서도 쌓기", isOn: $preferences.accumulateOnFullScreen)
+                    .help("Show a snowman when Snow is selected. You can drag it to a new position.")
+                Toggle("Accumulate on full-screen windows", isOn: $preferences.accumulateOnFullScreen)
                     .toggleStyle(.switch)
                     .disabled(!preferences.accumulation)
-                    .help("화면을 가득 채운 창과 최대화한 창에도 효과가 쌓입니다.")
+                    .help("Let effects settle on full-screen and maximized windows.")
                 VStack(alignment: .leading, spacing: 5) {
-                    Toggle("사용 중인 창에도 효과 표시", isOn: $preferences.showEffectsOnFocusedWindow)
+                    Toggle("Show effects on the active window", isOn: $preferences.showEffectsOnFocusedWindow)
                         .toggleStyle(.switch)
-                        .help("모든 효과에 적용됩니다. 쌓인 효과는 지우지 않고 잠시 숨깁니다.")
-                    Text("끄면 작업 중인 창 안의 효과와 창 위에 쌓인 효과를 숨깁니다.")
+                        .help("This applies to all effects. Anything that has settled stays in place while hidden.")
+                    Text("Turn this off to hide effects on and above the window you’re using.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -149,18 +151,18 @@ struct SettingsView: View {
             Divider()
             HStack {
                 Circle().fill(preferences.paused || !hasSelectedDisplay ? .orange : .mint).frame(width: 7, height: 7)
-                Text(!hasSelectedDisplay ? "선택한 모니터가 없어요" : preferences.paused ? "잠시 쉬는 중" : "\(preferences.detectedWindows)개 창을 따라 내리고 있어요")
+                Text(statusText)
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("쌓인 흔적 지우기", action: clear).controlSize(.small)
+                Button("Clear Accumulation", action: clear).controlSize(.small)
             }
             HStack {
 #if APP_STORE
-                Text("효과는 계정 없이 오프라인으로 작동합니다.\n날씨 연동에는 인터넷을 사용합니다.")
+                Text("No account needed. Effects work offline.\nLive Weather requires internet access.")
                     .font(.caption).foregroundStyle(.secondary).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
 #else
-                Text("효과는 계정 없이 오프라인으로 작동합니다.\n날씨 연동·업데이트 확인에는 인터넷을 사용합니다.")
+                Text("No account needed. Effects work offline.\nLive Weather and updates require internet access.")
                     .font(.caption).foregroundStyle(.secondary).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
 #endif
@@ -168,40 +170,40 @@ struct SettingsView: View {
                 Button {
                     preferences.paused.toggle()
                 } label: {
-                    Label(preferences.paused ? "다시 내리기" : "잠시 멈추기", systemImage: preferences.paused ? "play.fill" : "pause.fill")
+                    Label(preferences.paused ? String(localized: "Resume") : String(localized: "Pause"), systemImage: preferences.paused ? "play.fill" : "pause.fill")
                 }.buttonStyle(.borderedProminent).tint(.teal)
             }
             if let until = preferences.pauseUntil {
-                Text("\(until.formatted(date: .omitted, time: .shortened))에 자동으로 다시 내립니다.")
+                Text(String(localized: "Effects resume at \(until.formatted(date: .omitted, time: .shortened))."))
                     .font(.caption).foregroundStyle(.secondary)
             }
 
             Divider()
 #if APP_STORE
-            Text("앱 업데이트는 App Store에서 관리합니다.")
+            Text("Updates are managed by the App Store.")
                 .font(.caption).foregroundStyle(.secondary)
                 HStack {
-                    Link("개인정보 처리방침", destination: URL(string: "https://github.com/mindw96/WeatherWeather/blob/main/docs/PRIVACY.md")!)
-                    Link("도움말 및 문의", destination: URL(string: "https://github.com/mindw96/WeatherWeather/blob/main/docs/SUPPORT.md")!)
+                    Link("Privacy Policy", destination: AppIdentity.documentURL("PRIVACY"))
+                    Link("Help & Support", destination: AppIdentity.documentURL("SUPPORT"))
                 }.font(.caption)
                 .fixedSize(horizontal: false, vertical: true)
 #else
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Toggle("자동 업데이트 확인", isOn: Binding(
+                    Toggle("Automatically check for updates", isOn: Binding(
                         get: { updater.automaticallyChecksForUpdates },
                         set: updater.setAutomaticallyChecksForUpdates
                     ))
                     .toggleStyle(.switch)
                     .disabled(!updater.isConfigured)
                     Spacer()
-                    Button("업데이트 확인…", action: updater.checkForUpdates)
+                    Button("Check for Updates…", action: updater.checkForUpdates)
                         .controlSize(.small)
                         .disabled(!updater.canCheckForUpdates)
                 }
                 Text(updater.isConfigured
-                     ? "새 버전을 하루에 한 번 확인합니다. 설치는 직접 선택해 주세요."
-                     : "이 빌드에서는 업데이트 확인을 사용할 수 없습니다.")
+                     ? String(localized: "Checks once a day. You choose when to install each update.")
+                     : String(localized: "Update checks are unavailable in this build."))
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -209,18 +211,25 @@ struct SettingsView: View {
         }
     }
 
+    private var statusText: String {
+        if !hasSelectedDisplay { return String(localized: "No displays selected") }
+        if preferences.paused { return String(localized: "Paused") }
+        let count = preferences.detectedWindows
+        return count == 1 ? String(localized: "Following 1 window") : String(localized: "Following \(count) windows")
+    }
+
     private var snowmanSettings: some View {
-        GroupBox("눈사람 꾸미기") {
+        GroupBox("Customize Snowman") {
             VStack(spacing: 10) {
-                Picker("모자", selection: $preferences.snowmanAppearance.hat) {
+                Picker("Hat", selection: $preferences.snowmanAppearance.hat) {
                     ForEach(SnowmanColor.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                Picker("목도리", selection: $preferences.snowmanAppearance.scarf) {
+                Picker("Scarf", selection: $preferences.snowmanAppearance.scarf) {
                     ForEach(SnowmanColor.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 HStack {
-                    Text("크기")
-                    Slider(value: $preferences.snowmanAppearance.scale, in: 0.6...1.5)
+                    Text("Size")
+                    Slider(value: $preferences.snowmanAppearance.scale, in: 0.6...1.5).accessibilityLabel("Size")
                     Text("\(Int(preferences.snowmanAppearance.scale * 100))%")
                         .monospacedDigit().frame(width: 42, alignment: .trailing)
                 }
@@ -230,9 +239,9 @@ struct SettingsView: View {
     }
 
     private var excludedAppSettings: some View {
-        GroupBox("효과를 숨길 앱") {
+        GroupBox("Excluded Apps") {
             VStack(alignment: .leading, spacing: 10) {
-                Text("선택한 앱의 창 안과 창 위에 쌓인 효과를 숨깁니다.")
+                Text("Hide effects on and above windows from these apps.")
                     .font(.caption).foregroundStyle(.secondary)
                 ForEach(preferences.excludedApplications.keys.sorted(), id: \.self) { id in
                     HStack {
@@ -240,19 +249,19 @@ struct SettingsView: View {
                         Spacer()
                         Button { preferences.excludedApplications.removeValue(forKey: id) } label: {
                             Image(systemName: "minus.circle")
-                        }.buttonStyle(.borderless).accessibilityLabel("\(preferences.excludedApplications[id] ?? id) 제외 해제")
+                        }.buttonStyle(.borderless).accessibilityLabel(String(localized: "Remove \(preferences.excludedApplications[id] ?? id) from excluded apps"))
                     }
                 }
                 HStack {
-                    Menu("실행 중인 앱 추가") {
+                    Menu("Add Running App") {
                         ForEach(availableApps) { app in
                             Button(app.name) { preferences.excludedApplications[app.id] = app.name }
                                 .disabled(preferences.excludedApplications[app.id] != nil)
                         }
                         Divider()
-                        Button("목록 새로고침", action: refreshApps)
+                        Button("Refresh List", action: refreshApps)
                     }
-                    Button("앱 선택…", action: chooseApplication)
+                    Button("Choose App…", action: chooseApplication)
                 }.controlSize(.small)
             }.padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -262,36 +271,36 @@ struct SettingsView: View {
     }
 
     private var desktopSettings: some View {
-        GroupBox("빠른 제어와 시작") {
+        GroupBox("Quick Controls & Startup") {
             VStack(alignment: .leading, spacing: 12) {
-                Toggle("어디서나 단축키로 숨기기·복원", isOn: $preferences.globalShortcutEnabled)
+                Toggle("Use a keyboard shortcut to hide or show effects", isOn: $preferences.globalShortcutEnabled)
                     .toggleStyle(.switch)
-                Picker("단축키", selection: $preferences.globalShortcut) {
+                Picker("Keyboard Shortcut", selection: $preferences.globalShortcut) {
                     ForEach(GlobalShortcut.allCases, id: \.self) { Text($0.title).tag($0) }
                 }.disabled(!preferences.globalShortcutEnabled)
                 if let error = shortcuts.error { Text(error).font(.caption).foregroundStyle(.orange) }
                 HStack {
-                    Button("30분 동안 숨기기") { preferences.pause(for: 30 * 60) }
+                    Button("Hide for 30 Minutes") { preferences.pause(for: 30 * 60) }
                     if preferences.paused {
-                        Button("지금 다시 표시") { preferences.paused = false }
+                        Button("Show Now") { preferences.paused = false }
                     }
                 }.controlSize(.small)
                 if #available(macOS 27.3, *) {
-                    Toggle("실시간 현황에 남은 시간 표시", isOn: $preferences.showsLiveActivity)
+                    Toggle("Show time remaining in Live Activities", isOn: $preferences.showsLiveActivity)
                         .toggleStyle(.switch)
-                    Text("30분 숨기기와 직접 고른 효과의 남은 시간을 표시합니다. 제어 센터에서도 쌓임쌓임 버튼을 추가할 수 있어요.")
+                    Text("See when effects will return or Live Weather will resume. You can also add Window Weather to Control Center.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                Text("단축어 앱에서 ‘쌓임쌓임’을 검색해 효과와 일시 정지를 제어하세요.")
+                Text("Search for “Window Weather” in Shortcuts to change, hide, or show effects.")
                     .font(.caption).foregroundStyle(.secondary)
                 Divider()
-                Toggle("Mac 로그인 시 자동 실행", isOn: Binding(get: { login.enabled }, set: { enabled in
+                Toggle("Open at login", isOn: Binding(get: { login.enabled }, set: { enabled in
                     if login.setEnabled(enabled), enabled { preferences.showSettingsOnLaunch = false }
                 })).toggleStyle(.switch)
-                Toggle("시작할 때 설정창 열기", isOn: $preferences.showSettingsOnLaunch).toggleStyle(.switch)
-                Text("자동 실행을 켜면 설정창 없이 시작합니다. Dock이나 메뉴 막대에서 다시 열 수 있어요.")
+                Toggle("Show settings at launch", isOn: $preferences.showSettingsOnLaunch).toggleStyle(.switch)
+                Text("When you enable Open at login, settings stay closed at launch. Reopen them from the Dock or menu bar.")
                     .font(.caption).foregroundStyle(.secondary)
-                if login.needsApproval { Button("시스템 설정에서 자동 실행 허용", action: login.openSettings) }
+                if login.needsApproval { Button("Allow in System Settings", action: login.openSettings) }
                 if let error = login.error { Text(error).font(.caption).foregroundStyle(.orange) }
             }.padding(.vertical, 5)
         }.onAppear { login.refresh() }
@@ -313,7 +322,7 @@ struct SettingsView: View {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.prompt = "추가"
+        panel.prompt = String(localized: "Add")
         panel.begin { response in
             guard response == .OK, let url = panel.url, let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return }
             let name = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
@@ -325,7 +334,7 @@ struct SettingsView: View {
     private func displayDetails(_ screen: NSScreen, primary: Bool) -> String {
         let number = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
         let resolution = "\(CGDisplayPixelsWide(number)) × \(CGDisplayPixelsHigh(number))"
-        return primary ? "\(resolution) · 주 디스플레이" : resolution
+        return primary ? String(localized: "\(resolution) · Main display") : resolution
     }
 }
 

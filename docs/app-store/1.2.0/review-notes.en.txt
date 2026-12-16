@@ -1,0 +1,10 @@
+Window Weather (쌓임쌓임) is a Mac desktop effects app. The app works without an account or a demo login. This update adds an English interface to the existing Korean app.
+
+1. Open two overlapping Finder windows with room above them. Launch Window Weather and select Snow. Once snow has collected, move the front window to reveal more of the rear window. The snow follows the visible top edges. You can continue clicking and typing through the effect.
+2. Open settings from the menu bar or Dock. Turn off “Show effects on the active window” and switch between the two Finder windows. With multiple displays, you can also limit effects to one display. In Snow mode, enable Show Snowman and open Customize Snowman > Position Snowman to reposition it in the display preview.
+3. Choose Hide for 30 Minutes and then Show Now to restore the effect immediately. In Shortcuts, find Window Weather and try Change Effect. Control Center buttons and optional Live Activities require macOS 27.3 or later.
+4. To check both languages, use System Settings > General > Language & Region > Applications to select English or Korean for the app. Quit and reopen it. In Korean the app appears as 쌓임쌓임.
+
+Live Weather is optional and off by default. To try it, turn on “Match effects to the weather” and select a city such as Seoul. Choose another effect to override the weather for 30 minutes, then choose Resume Live Weather. The app sends the search term and selected city's coordinates to Open-Meteo over HTTPS. It does not request device location.
+
+Window geometry is processed on the Mac. The app does not record the screen, collect window titles, or require Accessibility permission. The Mac App Store build uses App Sandbox and receives updates through the App Store.

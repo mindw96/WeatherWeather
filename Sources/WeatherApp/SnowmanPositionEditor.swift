@@ -9,13 +9,13 @@ struct SnowmanPositionEditor: View {
     @State private var expanded = false
 
     var body: some View {
-        DisclosureGroup("눈사람 위치 조정", isExpanded: $expanded) {
+        DisclosureGroup("Position Snowman", isExpanded: $expanded) {
             let available = screens.enumerated().filter { preferences.isDisplayEnabled(DisplayIdentity.key(for: $0.element)) }
             if let screen = available.first(where: { DisplayIdentity.key(for: $0.element) == selectedID })?.element
                 ?? available.first?.element {
                 VStack(spacing: 10) {
                     if available.count > 1 {
-                        Picker("모니터", selection: Binding(get: { DisplayIdentity.key(for: screen) }, set: {
+                        Picker("Display", selection: Binding(get: { DisplayIdentity.key(for: screen) }, set: {
                             cancelEditing()
                             selectedID = $0
                         })) {
@@ -29,7 +29,7 @@ struct SnowmanPositionEditor: View {
                 }
                 .padding(.top, 8)
             } else {
-                Text("효과를 표시할 모니터를 먼저 선택해 주세요.")
+                Text("Select a display for effects first.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -65,17 +65,17 @@ struct SnowmanPositionEditor: View {
                 .aspectRatio(screen.frame.width / screen.frame.height, contentMode: .fit)
                 .frame(maxWidth: .infinity, maxHeight: 152)
             HStack {
-                Button("가운데") { save(.init(x: 0.5, y: 0.5)) }
-                Button("기본 위치") { save(reset) }
+                Button("Center") { save(.init(x: 0.5, y: 0.5)) }
+                Button("Reset Position") { save(reset) }
                 Spacer()
-                Button(editing ? "이동 취소" : "화면에서 직접 이동") {
+                Button(editing ? String(localized: "Cancel Move") : String(localized: "Move on Desktop")) {
                     preferences.editingSnowmanDisplayID = editing ? nil : key
                 }
                 .disabled(preferences.paused)
             }
             Text(editing
-                 ? "30초 안에 화면의 눈사람을 한 번 끌어 주세요. 가려져 있으면 위 그림에서 옮겨 주세요."
-                 : "위 그림을 누르거나 끌어 놓으세요. 키보드 방향키로도 옮길 수 있어요.")
+                 ? String(localized: "Drag the snowman on your desktop within 30 seconds. If it’s hidden, move it in the preview above.")
+                 : String(localized: "Click or drag in the preview above. You can also use the arrow keys."))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -132,12 +132,12 @@ struct SnowmanMap: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel("눈사람 위치")
-        .accessibilityValue("왼쪽에서 \(Int(position.x * 100))%, 아래에서 \(Int(position.y * 100))%")
-        .accessibilityAction(named: "왼쪽으로") { move(x: -0.05) }
-        .accessibilityAction(named: "오른쪽으로") { move(x: 0.05) }
-        .accessibilityAction(named: "위로") { move(y: 0.05) }
-        .accessibilityAction(named: "아래로") { move(y: -0.05) }
+        .accessibilityLabel("Snowman position")
+        .accessibilityValue(String(localized: "\(Int(position.x * 100))% from the left, \(Int(position.y * 100))% from the bottom"))
+        .accessibilityAction(named: "Move left") { move(x: -0.05) }
+        .accessibilityAction(named: "Move right") { move(x: 0.05) }
+        .accessibilityAction(named: "Move up") { move(y: 0.05) }
+        .accessibilityAction(named: "Move down") { move(y: -0.05) }
     }
 
     private func move(x: Double = 0, y: Double = 0) {

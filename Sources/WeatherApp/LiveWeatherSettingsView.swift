@@ -9,29 +9,31 @@ struct LiveWeatherSettingsView: View {
     @State private var query = ""
 
     var body: some View {
-        GroupBox("실제 날씨") {
+        GroupBox(String(localized: "Live Weather", table: "LiveWeather")) {
             VStack(alignment: .leading, spacing: 10) {
-                Toggle("실제 날씨에 맞춰 효과 바꾸기", isOn: $enabled)
+                Toggle(String(localized: "Match effects to the weather", table: "LiveWeather"), isOn: $enabled)
                     .toggleStyle(.switch)
-                Text("선택한 도시의 날씨를 약 15분마다 확인합니다. 도시 검색어와 선택 도시의 좌표를 Open-Meteo에 전송하며, 기기의 현재 위치는 조회하지 않습니다.")
+                Text(String(localized: "Checks the weather about every 15 minutes. Open-Meteo receives your search terms and the coordinates of your chosen city. The app never requests your location.", table: "LiveWeather"))
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if enabled {
                     if let city {
                         Label(city.displayName, systemImage: "mappin.and.ellipse")
                             .font(.callout).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     HStack {
-                        TextField("도시 이름 · 예: 서울, Busan", text: $query)
+                        TextField(String(localized: "City name, e.g. Seattle or Seoul", table: "LiveWeather"), text: $query)
                             .textFieldStyle(.roundedBorder)
                             .onSubmit { service.search(query) }
-                            .accessibilityLabel("날씨를 연동할 도시 검색")
-                        Button("검색") { service.search(query) }
+                            .accessibilityLabel(String(localized: "Search for a city for Live Weather", table: "LiveWeather"))
+                        Button(String(localized: "Search", table: "LiveWeather")) { service.search(query) }
                             .disabled(service.isSearching || query.trimmingCharacters(in: .whitespacesAndNewlines).count < 2)
                         if service.isSearching { ProgressView().controlSize(.small) }
                     }
                     if let searchError = service.searchError {
                         Text(searchError).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     ForEach(service.searchResults) { result in
                         Button {
@@ -41,6 +43,7 @@ struct LiveWeatherSettingsView: View {
                         } label: {
                             HStack {
                                 Text(result.displayName).multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 Spacer()
                                 Image(systemName: "plus.circle")
                             }
@@ -48,7 +51,7 @@ struct LiveWeatherSettingsView: View {
                         }
                         .buttonStyle(.bordered)
                     }
-                    Picker("비·눈이 없을 때", selection: $fallback) {
+                    Picker(String(localized: "When it’s dry", table: "LiveWeather"), selection: $fallback) {
                         ForEach(WeatherMode.allCases, id: \.self) { mode in
                             Text(mode.title).tag(mode)
                         }
@@ -56,28 +59,21 @@ struct LiveWeatherSettingsView: View {
                     Text(service.status).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let date = service.lastUpdated {
-                        Text("날씨 기준: \(date.formatted(date: .abbreviated, time: .shortened))")
+                        Text(String(localized: "Weather as of \(date.formatted(date: .abbreviated, time: .shortened))", table: "LiveWeather"))
                             .font(.caption2).foregroundStyle(.secondary)
                     }
-                    HStack {
-                        if let until = service.manualUntil {
-                            Button("자동 연동 재개", action: service.resumeAutomatic)
-                            Text("\(until.formatted(date: .omitted, time: .shortened))까지 수동")
-                                .font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            Button("지금 날씨 확인") { service.refresh(force: true) }
-                                .disabled(city == nil || service.isFetching)
-                        }
-                        if service.isFetching { ProgressView().controlSize(.small) }
+                    ViewThatFits(in: .horizontal) {
+                        HStack { weatherActions }
+                        VStack(alignment: .leading) { weatherActions }
                     }
-                    Text("직접 효과를 고르면 30분 동안 유지합니다. 날씨 연결이 끊기면 최근 값을 최대 1시간 유지한 뒤 기본 효과로 돌아갑니다.")
+                    Text(String(localized: "A manually selected effect lasts 30 minutes. If the connection drops, the last weather reading applies for up to an hour before the default effect returns.", table: "LiveWeather"))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 5) {
-                    Text("날씨 데이터:")
+                    Text(String(localized: "Weather data from", table: "LiveWeather"))
                     Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
-                    Text("· 효과로 변환 ·")
+                    Text(String(localized: "· adapted for effects ·", table: "LiveWeather"))
                     Link("CC BY 4.0", destination: URL(string: "https://creativecommons.org/licenses/by/4.0/")!)
                 }
                 .font(.caption2).foregroundStyle(.secondary)
@@ -85,5 +81,18 @@ struct LiveWeatherSettingsView: View {
             .padding(.vertical, 5)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    @ViewBuilder
+    private var weatherActions: some View {
+        if let until = service.manualUntil {
+            Button(String(localized: "Resume Live Weather", table: "LiveWeather"), action: service.resumeAutomatic)
+            Text(String(localized: "Manual until \(until.formatted(date: .omitted, time: .shortened))", table: "LiveWeather"))
+                .font(.caption).foregroundStyle(.secondary)
+        } else {
+            Button(String(localized: "Refresh Weather", table: "LiveWeather")) { service.refresh(force: true) }
+                .disabled(city == nil || service.isFetching)
+        }
+        if service.isFetching { ProgressView().controlSize(.small) }
     }
 }

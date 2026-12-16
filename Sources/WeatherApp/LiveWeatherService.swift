@@ -8,7 +8,7 @@ import WeatherCore
 
 @MainActor
 final class LiveWeatherService: ObservableObject {
-    @Published private(set) var status = "자동 날씨 연동이 꺼져 있어요."
+    @Published private(set) var status = String(localized: "Live Weather is off.", table: "LiveWeather")
     @Published private(set) var isFetching = false
     @Published private(set) var isSearching = false
     @Published private(set) var searchResults: [WeatherCity] = []
@@ -165,7 +165,8 @@ final class LiveWeatherService: ObservableObject {
                 self.evaluate()
             } catch {
                 guard !Task.isCancelled, let self, self.generation == token, self.enabled else { return }
-                self.lastError = (error as? LiveWeatherError)?.errorDescription ?? "날씨에 연결하지 못했어요."
+                self.lastError = (error as? LiveWeatherError)?.errorDescription
+                    ?? String(localized: "Couldn’t reach the weather service.", table: "LiveWeather")
                 self.isFetching = false
                 self.weatherTask = nil
                 self.evaluate()
@@ -180,14 +181,16 @@ final class LiveWeatherService: ObservableObject {
         guard enabled, networkEnabled else { return }
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (2...80).contains(query.count) else {
-            searchError = "도시 이름을 2~80자로 입력해 주세요."
+            searchError = String(localized: "Enter a city name with 2 to 80 characters.", table: "LiveWeather")
             return
         }
         let token = generation, searchToken = searchGeneration
+        // Match the app language even when the user has a different system language.
+        let language = Bundle.main.preferredLocalizations.first == "ko" ? "ko" : "en"
         var components = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
         components.queryItems = [URLQueryItem(name: "name", value: query),
                                  URLQueryItem(name: "count", value: "8"),
-                                 URLQueryItem(name: "language", value: "ko"),
+                                 URLQueryItem(name: "language", value: language),
                                  URLQueryItem(name: "format", value: "json")]
         let url = components.url!
         isSearching = true
@@ -200,13 +203,14 @@ final class LiveWeatherService: ObservableObject {
                 guard let self, self.enabled, self.generation == token, self.searchGeneration == searchToken else { return }
                 var seen = Set<Int>()
                 self.searchResults = Array(decoded.filter { $0.isValid && seen.insert($0.id).inserted }.prefix(8))
-                self.searchError = self.searchResults.isEmpty ? "찾은 도시가 없어요. 영문 이름으로도 검색해 보세요." : nil
+                self.searchError = self.searchResults.isEmpty
+                    ? String(localized: "No cities found. Try another spelling.", table: "LiveWeather") : nil
                 self.isSearching = false
                 self.searchTask = nil
             } catch {
                 guard !Task.isCancelled, let self, self.enabled,
                       self.generation == token, self.searchGeneration == searchToken else { return }
-                self.searchError = "도시를 검색하지 못했어요. 잠시 후 다시 시도해 주세요."
+                self.searchError = String(localized: "City search failed. Try again in a moment.", table: "LiveWeather")
                 self.isSearching = false
                 self.searchTask = nil
             }
@@ -227,25 +231,35 @@ final class LiveWeatherService: ObservableObject {
     private func evaluate() {
         let time = now()
         if let until = manualUntil, until <= time { clearManualOverride() }
-        guard enabled else { status = "자동 날씨 연동이 꺼져 있어요."; return }
-        guard city != nil else { status = "연동할 도시를 선택해 주세요."; return }
-        guard networkEnabled else { status = "검증 실행에서는 날씨에 연결하지 않습니다."; return }
+        guard enabled else {
+            status = String(localized: "Live Weather is off.", table: "LiveWeather")
+            return
+        }
+        guard city != nil else {
+            status = String(localized: "Choose a city for Live Weather.", table: "LiveWeather")
+            return
+        }
+        guard networkEnabled else {
+            status = String(localized: "Weather requests are disabled during testing.", table: "LiveWeather")
+            return
+        }
         if let mode = LiveWeatherPolicy.mode(snapshot: snapshot, fallback: fallback, now: time, manualUntil: manualUntil),
            mode != lastAppliedMode {
             lastAppliedMode = mode
             onMode(mode)
         }
         if manualUntil != nil {
-            status = "직접 고른 효과를 30분 동안 유지합니다."
+            status = String(localized: "Your chosen effect stays on for 30 minutes.", table: "LiveWeather")
         } else if let snapshot, snapshot.isFresh(at: time) {
-            status = lastError == nil ? "\(snapshot.conditionDescription) · 자동 반영 중"
-                : "연결 지연 · 마지막 날씨를 잠시 유지합니다."
+            status = lastError == nil
+                ? String(localized: "\(snapshot.conditionDescription) · Live Weather is on.", table: "LiveWeather")
+                : String(localized: "Connection delayed. Using the last known weather.", table: "LiveWeather")
         } else if let lastError {
-            status = "\(lastError) 기본 효과로 표시합니다."
+            status = String(localized: "\(lastError) Using the default effect.", table: "LiveWeather")
         } else if snapshot != nil {
-            status = "날씨 정보가 1시간 이상 지나 기본 효과로 표시합니다."
+            status = String(localized: "Weather data is over an hour old. Using the default effect.", table: "LiveWeather")
         } else {
-            status = "날씨 확인 전까지 기본 효과로 표시합니다."
+            status = String(localized: "Using the default effect until weather data arrives.", table: "LiveWeather")
         }
     }
 

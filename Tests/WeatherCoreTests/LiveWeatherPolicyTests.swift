@@ -59,6 +59,19 @@ final class LiveWeatherPolicyTests: XCTestCase {
         XCTAssertThrowsError(try LiveWeatherSnapshot.decode(payload(rain: "null"), for: city, now: now))
     }
 
+    #if SWIFT_PACKAGE
+    func testEnglishDefaultsWithoutAppResources() {
+        XCTAssertEqual(snapshot(code: 0).conditionDescription, "Clear")
+        XCTAssertEqual(snapshot(code: 3).conditionDescription, "Cloudy")
+        XCTAssertEqual(snapshot(code: 48).conditionDescription, "Foggy")
+        XCTAssertEqual(snapshot(code: 61).conditionDescription, "Rain")
+        XCTAssertEqual(snapshot(code: 73).conditionDescription, "Snow")
+        XCTAssertEqual(snapshot(code: 95).conditionDescription, "Thunderstorms without precipitation")
+        XCTAssertEqual(LiveWeatherError.invalidResponse.errorDescription, "The weather data was invalid.")
+        XCTAssertEqual(LiveWeatherError.staleResponse.errorDescription, "Current weather data is unavailable.")
+    }
+    #endif
+
     func testCityPersistenceAndValidation() throws {
         XCTAssertEqual(try JSONDecoder().decode(WeatherCity.self, from: JSONEncoder().encode(city)), city)
         XCTAssertTrue(city.isValid)

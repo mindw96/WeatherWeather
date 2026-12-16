@@ -23,6 +23,7 @@ jobs:
           xcodegen generate
           xcodebuild -project WindowWeather.xcodeproj -scheme WindowWeather -configuration Debug -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/store" CODE_SIGNING_ALLOWED=NO build
           python3 script/verify_widgets.py "$RUNNER_TEMP/store/Build/Products/Debug/WindowWeather.app"
+          python3 script/verify_localizations.py "$RUNNER_TEMP/store/Build/Products/Debug/WindowWeather.app" --extracted "$RUNNER_TEMP/store/Build/Intermediates.noindex/WindowWeather.build/Debug"
       - name: Test simulation and geometry
         run: swift test
       - name: Test weather service without network

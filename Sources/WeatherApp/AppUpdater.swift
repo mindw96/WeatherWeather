@@ -41,7 +41,7 @@ final class AppUpdater: ObservableObject {
     func checkForUpdates() { controller?.checkForUpdates(nil) }
 
     func menuItem() -> NSMenuItem {
-        let item = NSMenuItem(title: "업데이트 확인…", action: nil, keyEquivalent: "")
+        let item = NSMenuItem(title: String(localized: "Check for Updates…"), action: nil, keyEquivalent: "")
         if let controller {
             item.target = controller
             item.action = #selector(SPUStandardUpdaterController.checkForUpdates(_:))

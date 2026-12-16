@@ -33,8 +33,8 @@ public enum LiveWeatherError: Error, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidResponse: return "날씨 응답을 확인할 수 없어요."
-        case .staleResponse: return "최신 날씨 정보를 받지 못했어요."
+        case .invalidResponse: return String(localized: "The weather data was invalid.", table: "LiveWeather")
+        case .staleResponse: return String(localized: "Current weather data is unavailable.", table: "LiveWeather")
         }
     }
 }
@@ -72,13 +72,16 @@ public struct LiveWeatherSnapshot: Equatable, Sendable {
     }
 
     public var conditionDescription: String {
-        if let mode = precipitationMode { return mode == .snow ? "눈" : "비" }
+        if let mode = precipitationMode {
+            return mode == .snow ? String(localized: "Snow", table: "LiveWeather")
+                                 : String(localized: "Rain", table: "LiveWeather")
+        }
         switch weatherCode {
-        case 0, 1: return "맑음"
-        case 2, 3: return "구름"
-        case 45, 48: return "안개"
-        case 95, 96, 97, 99: return "뇌우 · 강수 없음"
-        default: return "기본 효과"
+        case 0, 1: return String(localized: "Clear", table: "LiveWeather")
+        case 2, 3: return String(localized: "Cloudy", table: "LiveWeather")
+        case 45, 48: return String(localized: "Foggy", table: "LiveWeather")
+        case 95, 96, 97, 99: return String(localized: "Thunderstorms without precipitation", table: "LiveWeather")
+        default: return String(localized: "Default effect", table: "LiveWeather")
         }
     }
 
