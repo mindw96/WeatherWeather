@@ -125,6 +125,20 @@ enum FeatureValidation {
             return preview.simulation.width == width && surfaces.first { $0.id == 0 }?.width == width
                 && mask.x == front.x && mask.width == front.width && mask.y == front.y
         }
+        func staticScene(_ intensity: Double, accumulation: Bool, clear: Int = 0) {
+            preview.applyWeather(mode: .snow, intensity: intensity, wind: 0, accumulation: accumulation,
+                                 paused: false, reduceMotion: true, clearVersion: clear)
+        }
+        func hasSnow() -> Bool { preview.simulation.piles.contains { $0.heights.contains { $0 > 0 } } }
+        staticScene(0, accumulation: false)
+        let empty = preview.simulation.particles.isEmpty
+        staticScene(1, accumulation: false)
+        checks["staticPreviewRespondsToIntensity"] = empty && !preview.simulation.particles.isEmpty && !hasSnow()
+        staticScene(1, accumulation: true)
+        checks["staticPreviewRestoresAccumulation"] = hasSnow() && preview.paused
+        staticScene(1, accumulation: true, clear: 1)
+        staticScene(1, accumulation: true, clear: 1)
+        checks["staticPreviewKeepsClear"] = !hasSnow() && preview.paused
         let hotkey = GlobalShortcutService()
         var received = false
         hotkey.onToggle = { received = true }

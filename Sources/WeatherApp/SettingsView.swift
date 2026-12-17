@@ -465,8 +465,6 @@ private struct DemoView: NSViewRepresentable {
     let paused: Bool
     let clearVersion: Int
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
     func makeNSView(context: Context) -> PreviewWeatherView {
         let view = PreviewWeatherView(frame: CGRect(origin: .zero, size: size))
         view.demoBackground = true
@@ -474,43 +472,48 @@ private struct DemoView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: PreviewWeatherView, context: Context) {
-        let animated = !paused && !reduceMotion && context.coordinator.lastMode != nil
-        view.transition(to: mode, animated: animated)
         view.configureScene(size: size, hideFront: !showEffectsOnFocusedWindow)
-        view.simulation.intensity = intensity
-        view.simulation.setWind(wind, animated: animated)
-        if view.simulation.accumulationEnabled != accumulation { view.finishTransition() }
-        view.simulation.accumulationEnabled = accumulation
         view.simulation.movementReactionEnabled = movementReactionEnabled
+        view.applyWeather(mode: mode, intensity: intensity, wind: wind, accumulation: accumulation,
+                          paused: paused, reduceMotion: reduceMotion, clearVersion: clearVersion)
         view.snowmanAppearance = snowmanAppearance
         if view.showSnowman != showSnowman {
             view.showSnowman = showSnowman
             view.needsDisplay = true
         }
-        if context.coordinator.clearVersion != clearVersion {
-            view.finishTransition()
-            view.simulation.clearAccumulation()
-            view.needsDisplay = true
-            context.coordinator.clearVersion = clearVersion
-        }
-        if context.coordinator.lastMode != mode {
-            for _ in 0..<240 { view.simulation.update(deltaTime: 0.1) }
-            context.coordinator.lastMode = mode
-            view.needsDisplay = true
-        }
-        view.paused = paused || reduceMotion
-        if view.paused { view.needsDisplay = true }
     }
 
-    static func dismantleNSView(_ view: PreviewWeatherView, coordinator: Coordinator) { view.paused = true }
-
-    final class Coordinator {
-        var clearVersion = -1
-        var lastMode: WeatherMode?
-    }
+    static func dismantleNSView(_ view: PreviewWeatherView, coordinator: ()) { view.paused = true }
 }
 
 final class PreviewWeatherView: WeatherView {
+    private var lastClearVersion: Int?
+
+    func applyWeather(mode: WeatherMode, intensity: Double, wind: Double, accumulation: Bool,
+                      paused: Bool, reduceMotion: Bool, clearVersion: Int) {
+        let first = lastClearVersion == nil
+        let changed = simulation.intensity != intensity || simulation.wind != wind
+            || simulation.accumulationEnabled != accumulation
+        let redraw = first || simulation.mode != mode || (reduceMotion && changed)
+        let animate = !paused && !reduceMotion && !first
+        transition(to: mode, animated: animate)
+        simulation.intensity = intensity
+        simulation.setWind(wind, animated: animate)
+        if simulation.accumulationEnabled != accumulation { finishTransition() }
+        simulation.accumulationEnabled = accumulation
+        if redraw {
+            simulation.reset()
+            for _ in 0..<240 { simulation.update(deltaTime: 0.1) }
+        }
+        if !first && lastClearVersion != clearVersion {
+            finishTransition()
+            simulation.clearAccumulation()
+        }
+        self.paused = paused || reduceMotion
+        if redraw || self.paused || lastClearVersion != clearVersion { needsDisplay = true }
+        lastClearVersion = clearVersion
+    }
+
     func configureScene(size: CGSize, hideFront: Bool) {
         let w = size.width, h = size.height
         guard w >= 1, h >= 1 else { return }
