@@ -19,18 +19,18 @@ For updates, stick with the source you installed from. The `-update.zip` file an
 
 ## Try it on your desktop
 
-1. Open a regular window and leave a little space above it. Choose **Snow**, then move the window after snow has collected. Try **Autumn Leaves** or **Cherry Blossoms** with a strong wind.
+1. Open a regular window and leave a little space above it. In **Effects**, choose **Snow**, then move the window after snow has collected. Try **Autumn Leaves** or **Cherry Blossoms** with a strong wind.
 2. Switch to **Rain** for a thin layer of water. **Bubbles**, **Fireflies**, and **Stardust** linger briefly at the edges. **Confetti** adds a little color.
-3. Select the displays you want to decorate. You can keep the active window clear, exclude specific apps, and set a separate rule for accumulation on full-screen windows.
-4. Close settings to keep the effect running. Click the Dock icon to reopen settings. Press **⌘Q** while Window Weather is active to quit.
+3. In **Displays**, click a numbered screen in the layout or use its switch in the list. You can keep the active window clear, exclude specific apps, and set a separate rule for accumulation on full-screen windows.
+4. At the bottom of any tab, choose **Pause** or **Resume**. The eraser clears what has settled. Close settings to keep the effect running. Click the Dock icon to reopen settings. Press **⌘Q** while Window Weather is active to quit.
 
-Before a meeting, choose **Hide for 30 Minutes**. To end the break early, choose **Show Now**. Both actions are available in Shortcuts alongside **Change Effect** and **Resume Live Weather**. On macOS 27.3 or later, you can add buttons to Control Center and turn on Live Activities to see the remaining time.
+Before a meeting, choose **General → Hide for 30 Minutes**. To end the break early, choose **Show Now**. Both actions are available in Shortcuts alongside **Change Effect** and **Resume Live Weather**. On macOS 27.3 or later, you can add buttons to Control Center and turn on Live Activities to see the remaining time.
 
 ## Match the weather in a city
 
 **Live Weather** starts off. Turn it on and search for a city to switch automatically between snow, rain, and your chosen effect for dry days. A manual choice overrides the weather for 30 minutes.
 
-Window Weather sends your search term and the chosen city’s coordinates to [Open-Meteo](https://open-meteo.com/). The app translates weather data into visual effects under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It does not request your Mac’s location or screen recording permission. [Read how your data is handled](docs/PRIVACY.en.md).
+Window Weather sends your search term, the language for search results, and the chosen city’s coordinates to [Open-Meteo](https://open-meteo.com/). The app translates weather data into visual effects under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It does not request your Mac’s location or screen recording permission. [Read how your data is handled](docs/PRIVACY.en.md).
 
 ## Build from source
 

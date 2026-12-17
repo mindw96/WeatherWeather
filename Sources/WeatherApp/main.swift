@@ -4,7 +4,7 @@ import Combine
 import SwiftUI
 import WeatherCore
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let preferences: Preferences
     var overlays: OverlayController?
     var statusItem: NSStatusItem?
@@ -87,19 +87,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Validation.renderPreviews(to: CommandLine.arguments[index + 1])
             preferences.detectedWindows = WindowTracker.windows().count
             showSettings()
-            settingsWindow?.appearance = NSAppearance(named: .darkAqua)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in
+            Task { @MainActor [self] in
                 if let window = settingsWindow {
-                    Validation.renderSettings(window: window, to: CommandLine.arguments[index + 1])
+                    await Validation.renderPanes(window: window, preferences: preferences, to: CommandLine.arguments[index + 1])
                 }
-                preferences.showEffectsOnFocusedWindow = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [self] in
-                    if let window = settingsWindow {
-                        Validation.renderSettings(window: window, to: CommandLine.arguments[index + 1],
-                                                  filename: "settings-focus-hidden-preview.png")
-                    }
-                    NSApp.terminate(nil)
-                }
+                NSApp.terminate(nil)
             }
             return
         }
@@ -114,9 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &subscriptions)
         if validationSuiteName == nil {
             shortcuts.onToggle = { [weak self] in self?.preferences.paused.toggle() }
-            Publishers.CombineLatest(preferences.$globalShortcutEnabled, preferences.$globalShortcut)
-                .sink { [weak self] enabled, shortcut in self?.shortcuts.configure(enabled: enabled, shortcut: shortcut) }
-                .store(in: &subscriptions)
+            shortcuts.apply(enabled: preferences.globalShortcutEnabled, shortcut: preferences.globalShortcut, to: preferences)
             actions.start()
             WeatherShortcuts.updateAppShortcutParameters()
         }
@@ -153,7 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: AppIdentity.displayName, action: nil, keyEquivalent: "")
         menu.addItem(.separator())
         for (index, weather) in WeatherMode.allCases.enumerated() {
-            let item = menu.addItem(withTitle: String(localized: "Show \(weather.title)"), action: #selector(selectWeather(_:)), keyEquivalent: String(index + 1))
+            let item = menu.addItem(withTitle: weather.title, action: #selector(selectWeather(_:)), keyEquivalent: String(index + 1))
             item.representedObject = weather.rawValue
             item.state = mode == weather ? .on : .off
             item.image = NSImage(systemSymbolName: weather.symbol, accessibilityDescription: nil)
@@ -223,20 +213,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor @objc func showSettings() {
         if settingsWindow == nil {
-            let view = SettingsView(preferences: preferences, updater: updater, weather: weather, login: login,
-                                    shortcuts: shortcuts, selectMode: { [weak self] in self?.selectMode($0) }) { [weak self] in self?.overlays?.clear() }
-            let host = NSHostingController(rootView: view)
-            let window = NSWindow(contentViewController: host)
+            let tabs = NSTabViewController()
+            tabs.tabStyle = .toolbar
+            tabs.canPropagateSelectedChildViewControllerTitle = false
+            for pane in SettingsPane.allCases {
+                let view = SettingsView(pane: pane, preferences: preferences, updater: updater, weather: weather,
+                                        login: login, shortcuts: shortcuts,
+                                        rendersSnapshot: CommandLine.arguments.contains("--render-previews"),
+                                        selectMode: { [weak self] in self?.selectMode($0) }) { [weak self] in
+                    self?.overlays?.clear()
+                }
+                let item = NSTabViewItem(viewController: NSHostingController(rootView: view))
+                item.label = pane.title
+                item.image = NSImage(systemSymbolName: pane.symbol, accessibilityDescription: pane.title)
+                tabs.addTabViewItem(item)
+            }
+            let window = NSWindow(contentViewController: tabs)
+            window.delegate = self
             window.title = AppIdentity.displayName
-            window.styleMask = [.titled, .closable, .miniaturizable]
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            window.toolbarStyle = .preference
+            window.contentMinSize = NSSize(width: 420, height: 320)
+            window.contentMaxSize = NSSize(width: 780, height: 1100)
+            let height = min(740, (NSScreen.main?.visibleFrame.height ?? 900) - 118)
+            window.setContentSize(NSSize(width: SettingsView.panelWidth, height: max(320, height)))
             window.collectionBehavior = [.moveToActiveSpace]
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindow = window
         }
-        NSApp.activate(ignoringOtherApps: true)
-        if settingsWindow?.isMiniaturized == true { settingsWindow?.deminiaturize(nil) }
+        if settingsWindow?.isMiniaturized == true {
+            settingsWindow?.deminiaturize(nil)
+        } else {
+            settingsWindow?.makeKeyAndOrderFront(nil)
+            NSApp.activate()
+        }
+    }
+
+    func windowDidDeminiaturize(_ notification: Notification) {
         settingsWindow?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

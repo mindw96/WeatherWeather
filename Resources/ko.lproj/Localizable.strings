@@ -1,5 +1,5 @@
 "Preview" = "미리보기";
-"Displays" = "효과를 표시할 모니터";
+"Displays" = "디스플레이";
 "Effects and the snowman appear only on the displays you select." = "선택한 모니터에만 날씨 효과와 눈사람을 표시합니다.";
 "Select a display to show effects." = "선택한 모니터가 없어요. 표시할 모니터를 켜 주세요.";
 "Intensity" = "내리는 양";
@@ -142,3 +142,5 @@
 "%lld%%" = "%lld%%";
 "Open-Meteo" = "Open-Meteo";
 "CC BY 4.0" = "CC BY 4.0";
+"Effects" = "효과";
+"General" = "일반";

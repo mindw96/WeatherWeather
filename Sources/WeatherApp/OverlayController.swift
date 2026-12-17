@@ -2,6 +2,24 @@ import AppKit
 import Combine
 import WeatherCore
 
+/// Use the animation clock, with a short probe at mouse-down and a longer tail on actual movement.
+struct WindowSampling {
+    private var activeUntil = 0.0
+    private var wasPressed = false
+    private var last = -1.0
+
+    mutating func changed(at now: TimeInterval) { activeUntil = now + 0.25 }
+
+    mutating func due(at now: TimeInterval, pressed: Bool, lowPower: Bool) -> Bool {
+        if pressed && !wasPressed { activeUntil = max(activeUntil, now + 0.12) }
+        wasPressed = pressed
+        let interval = now < activeUntil ? (lowPower ? 0.095 : 0) : 0.195
+        guard now - last >= interval else { return false }
+        last = now
+        return true
+    }
+}
+
 final class OverlayController {
     struct Display {
         let id: String
@@ -14,7 +32,10 @@ final class OverlayController {
     private(set) var displays: [Display] = []
     let preferences: Preferences
     private var animationTimer: Timer?
-    private var geometryTimer: Timer?
+    private var sampling = WindowSampling()
+    private var lastWindows: [WindowGeometry] = []
+    private var lastSurfaceRefresh = 0.0
+    private var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     private var subscriptions: Set<AnyCancellable> = []
     private var workspaceObservers: [NSObjectProtocol] = []
     private var lastFrame = ProcessInfo.processInfo.systemUptime
@@ -25,16 +46,21 @@ final class OverlayController {
         rebuildDisplays()
         Publishers.CombineLatest3(preferences.$mode, preferences.$intensity, preferences.$accumulation)
             .sink { [weak self] mode, intensity, accumulation in
-                self?.displays.forEach {
-                    $0.view.simulation.mode = mode
+                guard let self else { return }
+                self.displays.forEach {
+                    $0.view.transition(to: mode, animated: $0.panel.isVisible && !self.reduceMotion)
                     $0.view.simulation.intensity = intensity
+                    if !accumulation && $0.view.simulation.accumulationEnabled { $0.view.finishTransition() }
                     $0.view.simulation.accumulationEnabled = accumulation
                     $0.view.needsDisplay = true
                 }
             }.store(in: &subscriptions)
         Publishers.CombineLatest(preferences.$wind, preferences.$windStrength)
             .sink { [weak self] direction, strength in
-                self?.displays.forEach { $0.view.simulation.wind = direction * strength }
+                guard let self else { return }
+                self.displays.forEach {
+                    $0.view.simulation.setWind(direction * strength, animated: $0.panel.isVisible && !self.reduceMotion)
+                }
             }.store(in: &subscriptions)
         preferences.$movementReactionEnabled.sink { [weak self] enabled in
             self?.displays.forEach { $0.view.simulation.movementReactionEnabled = enabled }
@@ -77,6 +103,17 @@ final class OverlayController {
         NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
             .sink { [weak self] _ in self?.setRunning(!(self?.preferences.paused ?? true)) }.store(in: &subscriptions)
         let center = NSWorkspace.shared.notificationCenter
+        workspaceObservers.append(center.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+                                                     object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            if self.reduceMotion {
+                self.displays.forEach {
+                    $0.view.finishTransition()
+                    $0.view.simulation.wind = self.preferences.effectiveWind
+                }
+            }
+        })
         workspaceObservers.append(center.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
                                                      object: nil, queue: .main) { [weak self] _ in
             self?.refreshSurfaces()
@@ -128,7 +165,7 @@ final class OverlayController {
         if animationTimer == nil { refreshSurfaces() }
     }
 
-    func refreshSurfaces(running: Bool? = nil, spaceChanged: Bool = false) {
+    func refreshSurfaces(running: Bool? = nil, spaceChanged: Bool = false, sampleTime: TimeInterval? = nil) {
         let active = displays.filter { preferences.isDisplayEnabled($0.id) }
         guard !active.isEmpty else {
             if preferences.detectedWindows != 0 { preferences.detectedWindows = 0 }
@@ -137,8 +174,15 @@ final class OverlayController {
         }
         let excluded = Set(displays.flatMap { [UInt32($0.panel.windowNumber), UInt32($0.snowman.panel.windowNumber)] })
         let windows = WindowTracker.windows(excluding: excluded)
+        // Skip redundant burst work, keeping normal focus and cross-display synchronization.
+        if let sampleTime {
+            if windows != lastWindows { sampling.changed(at: sampleTime) }
+            else if sampleTime - lastSurfaceRefresh < 0.195 { return }
+            lastSurfaceRefresh = sampleTime
+        }
+        lastWindows = windows
         let focusedID = preferences.showEffectsOnFocusedWindow ? nil : WindowTracker.focusedWindowID(in: windows)
-        let excludedPIDs = Set(NSWorkspace.shared.runningApplications.compactMap { app -> Int32? in
+        let excludedPIDs: Set<Int32> = preferences.excludedApplications.isEmpty ? [] : Set(NSWorkspace.shared.runningApplications.compactMap { app -> Int32? in
             guard let id = app.bundleIdentifier, preferences.excludedApplications[id] != nil else { return nil }
             return app.processIdentifier
         })
@@ -191,22 +235,31 @@ final class OverlayController {
 
     private func setRunning(_ requested: Bool) {
         animationTimer?.invalidate()
-        geometryTimer?.invalidate()
         animationTimer = nil
-        geometryTimer = nil
+        sampling = WindowSampling()
         let running = requested && !asleep
         displays.forEach {
-            running && preferences.isDisplayEnabled($0.id) ? $0.panel.orderFrontRegardless() : $0.panel.orderOut(nil)
+            if running && preferences.isDisplayEnabled($0.id) {
+                $0.panel.orderFrontRegardless()
+            } else {
+                $0.view.finishTransition()
+                $0.view.simulation.wind = preferences.effectiveWind
+                $0.panel.orderOut(nil)
+            }
         }
         refreshSnowmen(running: running)
         guard running, displays.contains(where: { preferences.isDisplayEnabled($0.id) }) else { return }
         lastFrame = ProcessInfo.processInfo.systemUptime
-        let fps = ProcessInfo.processInfo.isLowPowerModeEnabled ? 20.0 : 30.0
+        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        let fps = lowPower ? 20.0 : 30.0
         let animation = Timer(timeInterval: 1 / fps, repeats: true) { [weak self] _ in
             guard let self else { return }
             let now = ProcessInfo.processInfo.systemUptime
             let delta = min(0.1, max(0, now - self.lastFrame))
             self.lastFrame = now
+            if self.sampling.due(at: now, pressed: NSEvent.pressedMouseButtons & 1 != 0, lowPower: lowPower) {
+                self.refreshSurfaces(sampleTime: now)
+            }
             for display in self.displays where self.preferences.isDisplayEnabled(display.id) {
                 display.view.simulation.update(deltaTime: delta)
                 display.view.needsDisplay = true
@@ -216,16 +269,13 @@ final class OverlayController {
         animation.tolerance = 0.003
         RunLoop.main.add(animation, forMode: .common)
         animationTimer = animation
-        let geometry = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in self?.refreshSurfaces() }
-        geometry.tolerance = 0.03
-        RunLoop.main.add(geometry, forMode: .common)
-        geometryTimer = geometry
         refreshSurfaces(running: running)
     }
 
     func clear() {
         preferences.clearVersion += 1
         displays.forEach {
+            $0.view.finishTransition()
             $0.view.simulation.clearAccumulation()
             $0.view.needsDisplay = true
         }
@@ -233,7 +283,6 @@ final class OverlayController {
 
     func stop() {
         animationTimer?.invalidate()
-        geometryTimer?.invalidate()
         displays.forEach { $0.snowman.close(); $0.panel.close() }
         workspaceObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
         workspaceObservers.removeAll()

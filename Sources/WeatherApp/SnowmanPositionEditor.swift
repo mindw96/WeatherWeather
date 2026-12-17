@@ -38,11 +38,6 @@ struct SnowmanPositionEditor: View {
             if (note.object as? NSWindow)?.canBecomeMain == true { cancelEditing() }
         }
         .onDisappear(perform: cancelEditing)
-        .task(id: preferences.editingSnowmanDisplayID) {
-            guard preferences.editingSnowmanDisplayID != nil else { return }
-            do { try await Task.sleep(for: .seconds(30)) } catch { return }
-            cancelEditing()
-        }
     }
 
     private func cancelEditing() {
@@ -64,19 +59,27 @@ struct SnowmanPositionEditor: View {
             SnowmanMap(position: position, appearance: appearance, save: save)
                 .aspectRatio(screen.frame.width / screen.frame.height, contentMode: .fit)
                 .frame(maxWidth: .infinity, maxHeight: 152)
-            HStack {
-                Button("Center") { save(.init(x: 0.5, y: 0.5)) }
-                Button("Reset Position") { save(reset) }
-                Spacer()
-                Button(editing ? String(localized: "Cancel Move") : String(localized: "Move on Desktop")) {
-                    preferences.editingSnowmanDisplayID = editing ? nil : key
-                }
-                .disabled(preferences.paused)
+            ViewThatFits(in: .horizontal) {
+                HStack { positionActions(save, editing: editing, key: key, reset: reset) }
+                VStack { positionActions(save, editing: editing, key: key, reset: reset) }
             }
             Text(editing
                  ? String(localized: "Drag the snowman on your desktop within 30 seconds. If it’s hidden, move it in the preview above.")
                  : String(localized: "Click or drag in the preview above. You can also use the arrow keys."))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private func positionActions(_ save: @escaping (SnowmanPosition) -> Void, editing: Bool,
+                                 key: String, reset: SnowmanPosition) -> some View {
+        Button("Center") { save(.init(x: 0.5, y: 0.5)) }
+        Button("Reset Position") { save(reset) }
+        if editing {
+            Button("Cancel Move", action: cancelEditing).keyboardShortcut(.cancelAction)
+        } else {
+            Button("Move on Desktop") { preferences.editingSnowmanDisplayID = key }
+                .disabled(preferences.paused)
         }
     }
 }
@@ -93,9 +96,23 @@ struct SnowmanMap: View {
         return CGSize(width: height * 100 / 116, height: height)
     }
 
-    nonisolated static func position(at point: CGPoint, in size: CGSize) -> SnowmanPosition? {
+    nonisolated private static func frame(for position: SnowmanPosition, in size: CGSize) -> CGRect {
+        SnowmanPosition(x: position.x, y: 1 - position.y)
+            .frame(in: CGRect(origin: .zero, size: size), size: marker(in: size))
+    }
+
+    nonisolated static func position(at point: CGPoint, in size: CGSize,
+                                     grab: (start: CGPoint, position: SnowmanPosition)? = nil) -> SnowmanPosition? {
+        var center = point
+        if let grab {
+            let frame = frame(for: grab.position, in: size)
+            if frame.contains(grab.start) {
+                center.x += frame.midX - grab.start.x
+                center.y += frame.midY - grab.start.y
+            }
+        }
         let marker = marker(in: size)
-        let rect = CGRect(x: point.x - marker.width / 2, y: size.height - point.y - marker.height / 2,
+        let rect = CGRect(x: center.x - marker.width / 2, y: size.height - center.y - marker.height / 2,
                           width: marker.width, height: marker.height)
         return SnowmanPosition.normalized(frame: rect, in: CGRect(origin: .zero, size: size))
     }
@@ -103,9 +120,7 @@ struct SnowmanMap: View {
     var body: some View {
         GeometryReader { proxy in
             Canvas { context, size in
-                let p = drag ?? position
-                let rect = SnowmanPosition(x: p.x, y: 1 - p.y)
-                    .frame(in: CGRect(origin: .zero, size: size), size: Self.marker(in: size))
+                let rect = Self.frame(for: drag ?? position, in: size)
                 context.withCGContext { SnowmanRenderer.draw(in: $0, frame: rect, appearance: appearance) }
             }
             .background(LinearGradient(colors: [Color(red: 0.09, green: 0.17, blue: 0.29),
@@ -115,10 +130,11 @@ struct SnowmanMap: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .updating($drag) { value, preview, _ in
-                    preview = Self.position(at: value.location, in: proxy.size)
+                    preview = Self.position(at: value.location, in: proxy.size, grab: (value.startLocation, position))
                 }
                 .onEnded { value in
-                    if let position = Self.position(at: value.location, in: proxy.size) { save(position) }
+                    if let result = Self.position(at: value.location, in: proxy.size, grab: (value.startLocation, position)),
+                       result != position { save(result) }
                 })
         }
         .focusable()
@@ -133,7 +149,7 @@ struct SnowmanMap: View {
         }
         .accessibilityElement()
         .accessibilityLabel("Snowman position")
-        .accessibilityValue(String(localized: "\(Int(position.x * 100))% from the left, \(Int(position.y * 100))% from the bottom"))
+        .accessibilityValue(String(localized: "\(Int((position.x * 100).rounded()))% from the left, \(Int((position.y * 100).rounded()))% from the bottom"))
         .accessibilityAction(named: "Move left") { move(x: -0.05) }
         .accessibilityAction(named: "Move right") { move(x: 0.05) }
         .accessibilityAction(named: "Move up") { move(y: 0.05) }

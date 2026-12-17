@@ -34,7 +34,8 @@ import WeatherCore
     static func screenshots(to directory: String, delegate: AppDelegate) async {
         let frame = NSRect(x: 0, y: 0, width: 1280, height: 800)
         let canvas = StoreScreenshotCanvas(frame: frame)
-        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        let screen = NSScreen.screens.max { $0.backingScaleFactor < $1.backingScaleFactor }
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false, screen: screen)
         window.isReleasedWhenClosed = false
         window.contentView = canvas
         window.appearance = NSAppearance(named: .darkAqua)
@@ -44,6 +45,7 @@ import WeatherCore
             Surface(id: 1, x: 60, y: 285, width: 360, cornerRadius: WindowTracker.estimatedCornerRadius),
             Surface(id: 2, x: 455, y: 410, width: 300, cornerRadius: WindowTracker.estimatedCornerRadius)
         ])
+        delegate.preferences.detectedWindows = scene.simulation.surfaces.count
         scene.simulation.intensity = 0.65
         canvas.addSubview(scene)
         let title = NSTextField(labelWithString: "")
@@ -56,8 +58,8 @@ import WeatherCore
         caption.font = .systemFont(ofSize: 16)
         caption.frame = NSRect(x: 42, y: 680, width: 700, height: 28)
         canvas.addSubview(caption)
-        let settings = SettingsView(preferences: delegate.preferences, updater: delegate.updater,
-            weather: delegate.weather, login: delegate.login, shortcuts: delegate.shortcuts,
+        let settings = SettingsView(pane: .effects, preferences: delegate.preferences, updater: delegate.updater,
+            weather: delegate.weather, login: delegate.login, shortcuts: delegate.shortcuts, rendersSnapshot: true,
             selectMode: { delegate.preferences.mode = $0 }, clear: {})
         let host = NSHostingView(rootView: settings)
         let scale: CGFloat = 0.92
@@ -77,7 +79,7 @@ import WeatherCore
                 scene.simulation.wind = 0
                 for _ in 0..<300 { scene.simulation.update(deltaTime: 0.1) }
                 title.stringValue = mode.title
-                try await Task.sleep(nanoseconds: 250_000_000)
+                try await Task.sleep(nanoseconds: 500_000_000)
                 canvas.layoutSubtreeIfNeeded()
                 scene.needsDisplay = true
                 canvas.displayIfNeeded()

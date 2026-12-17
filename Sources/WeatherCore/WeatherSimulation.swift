@@ -161,7 +161,37 @@ public final class WeatherSimulation {
         didSet { if oldValue != mode { reset() } }
     }
     public var intensity: Double = 0.55
-    public var wind: Double = 0
+    public var wind: Double {
+        get { windTarget }
+        set { setWind(newValue, animated: false) }
+    }
+    private var windTarget = 0.0
+    private var windVelocity = 0.0
+    private(set) var breeze = 0.0
+
+    public func setWind(_ value: Double, animated: Bool) {
+        windTarget = value.isFinite ? min(max(value, -1), 1) : 0
+        if !animated || windTarget == 0 {
+            breeze = windTarget
+            windVelocity = 0
+        }
+    }
+
+    private func advanceWind(_ dt: Double) {
+        guard breeze != windTarget || windVelocity != 0 else { return }
+        // Exact critically damped response. Retargeting preserves the current velocity.
+        let rate = 18.0
+        let offset = breeze - windTarget
+        let slope = windVelocity + rate * offset
+        let decay = exp(-rate * dt)
+        breeze = windTarget + (offset + slope * dt) * decay
+        windVelocity = (windVelocity - rate * slope * dt) * decay
+        if abs(breeze - windTarget) < 0.0001 && abs(windVelocity) < 0.001 {
+            breeze = windTarget
+            windVelocity = 0
+        }
+    }
+
     public var movementReactionEnabled = true
     public var accumulationEnabled = true {
         didSet { if !accumulationEnabled { clearAccumulation() } }
@@ -373,7 +403,7 @@ public final class WeatherSimulation {
         let dt = min(deltaTime, 0.1)
         elapsed += dt
         let density = intensity.isFinite ? min(max(intensity, 0), 1) : 0
-        let breeze = wind.isFinite ? min(max(wind, -1), 1) : 0
+        advanceWind(dt)
         let baseRate: Double
         switch mode {
         case .snow: baseRate = 72

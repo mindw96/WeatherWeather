@@ -120,6 +120,23 @@ enum SnowmanValidation {
         checks["snowmanPanelRendererHonorsFocusMask"] = panelClipped.alphaSum(in: CGRect(x: 0, y: 0, width: 99, height: 232)) == 0
             && panelClipped.alphaSum(in: detail.bounds) > 0
             && panelClipped.alphaSum(in: detail.bounds) < panelArtwork.alphaSum(in: detail.bounds)
+        detail.setHeld(true, at: 0)
+        detail.advanceFeedback(at: 0.1, reduceMotion: false)
+        let lifted = detail.artworkFrame
+        detail.setHeld(false, dust: true, at: 0.1)
+        detail.advanceFeedback(at: 0.2, reduceMotion: false)
+        let settling = detail.artworkFrame
+        let landing = try render(detail)
+        checks["snowmanLiftSettlesInsidePanelMask"] = lifted.height > settling.height && settling.height > detail.bounds.height
+            && landing.alphaSum(in: CGRect(x: 0, y: 0, width: 99, height: 232)) == 0
+            && !detail.canGrab(at: CGPoint(x: 190, y: 210))
+        detail.setHeld(true, at: 0.2)
+        checks["snowmanLiftInterruptible"] = detail.artworkFrame == settling
+        detail.advanceFeedback(at: 0.25, reduceMotion: true)
+        let reduced = try render(detail)
+        checks["snowmanReduceMotionSuppressesFeedback"] = detail.artworkFrame == detail.bounds
+            && reduced.pixels == panelClipped.pixels
+        detail.resetFeedback()
         detail.hiddenRect = nil
         detail.hiddenRects = [CGRect(x: 0, y: 0, width: 120, height: 232), CGRect(x: 80, y: 0, width: 120, height: 232)]
         checks["snowmanOverlappingExcludedWindowsDoNotReopenArtwork"] = try render(detail).alphaSum(in: detail.bounds) == 0
@@ -161,6 +178,16 @@ enum SnowmanValidation {
                 && SnowmanMap.position(at: CGPoint(x: size.width, y: size.height), in: size) == SnowmanPosition(x: 1, y: 0)
         }
         checks["snowmanMapRejectsEmptyArea"] = SnowmanMap.position(at: .zero, in: .zero) == nil
+        let size = CGSize(width: 200, height: 152)
+        let center = SnowmanPosition(x: 0.5, y: 0.5)
+        let hat = CGPoint(x: 100, y: 62)
+        let moved = CGPoint(x: 116, y: 70)
+        checks["snowmanMapPreservesHatGrab"] = SnowmanMap.position(at: hat, in: size, grab: (hat, center)) == center
+            && SnowmanMap.position(at: moved, in: size, grab: (hat, center))
+                == SnowmanMap.position(at: CGPoint(x: 116, y: 84), in: size)
+        let empty = CGPoint(x: 30, y: 100)
+        checks["snowmanMapEmptyClickStillCenters"] = SnowmanMap.position(at: empty, in: size, grab: (empty, center))
+            == SnowmanMap.position(at: empty, in: size)
     }
 
     /// Native view methods are invoked directly on an unshown panel. This tests
@@ -240,10 +267,16 @@ enum SnowmanValidation {
         overlay.setDirectEditing(true)
         checks["snowmanCoveredPanelCannotEnterDirectEdit"] = !overlay.view.directEditing
         overlay.view.hiddenRect = nil
+        preferences.editingSnowmanDisplayID = key
+        overlay.setDirectEditing(true)
+        overlay.updateHitTesting(now: ProcessInfo.processInfo.systemUptime + 31)
+        checks["snowmanIdleEditingExpires"] = preferences.editingSnowmanDisplayID == nil && !overlay.view.directEditing
+        preferences.editingSnowmanDisplayID = key
         overlay.setDirectEditing(true)
         overlay.beginDrag(at: .zero)
         overlay.drag(to: CGPoint(x: 32, y: -32))
-        overlay.updateHitTesting()
+        overlay.updateHitTesting(now: ProcessInfo.processInfo.systemUptime + 31)
+        checks["snowmanActiveDragSurvivesTimeout"] = preferences.editingSnowmanDisplayID == key && overlay.isDragging
         checks["snowmanTouchDragDoesNotNeedPressedMouseButton"] = overlay.view.directEditing
             && overlay.isDragging && overlay.panel.frame != centered
         overlay.setDirectEditing(false)

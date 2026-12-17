@@ -73,7 +73,8 @@ enum FeatureValidation {
         defaults.set(2.0, forKey: "windStrength")
         let clamped = Preferences(defaults: defaults)
         checks["savedWindDirectionAndStrengthAreBounded"] = clamped.wind == 1 && clamped.windStrength == 1
-        let service = LiveWeatherService(networkEnabled: false) { _ in }
+        var clock = Date()
+        let service = LiveWeatherService(networkEnabled: false, now: { clock }) { _ in }
         service.configure(enabled: true, city: city, fallback: .snow)
         service.search("Seoul")
         service.refresh(force: true)
@@ -100,7 +101,11 @@ enum FeatureValidation {
             settings.weatherCity = city
             service.configure(enabled: true, city: city, fallback: .snow)
             let hidden = try commands.perform(.hide)
+            let first = try commands.perform(.choose(.rain))
+            clock.addTimeInterval(60)
             let rain = try commands.perform(.choose(.rain))
+            checks["reselectingSameEffectExtendsManualOverride"] = first.manualUntil != nil
+                && rain.manualUntil == first.manualUntil?.addingTimeInterval(60)
             checks["hiddenCommandRetainsDeadline"] = rain.paused && rain.pauseUntil == hidden.pauseUntil
                 && rain.manualUntil != nil && commands.countdown?.kind == .hidden
             let resumed = try commands.perform(.show)
@@ -112,28 +117,48 @@ enum FeatureValidation {
             let status = try commands.perform(.status)
             checks["readingStatusDoesNotMutate"] = automatic == status
         } catch { checks["commandExecution"] = false }
+        let preview = PreviewWeatherView(frame: CGRect(x: 0, y: 0, width: 402, height: 152))
+        checks["previewResizesFloorAndFocusMask"] = [402.0, 456, 484, 380, 640].allSatisfy { width in
+            preview.configureScene(size: CGSize(width: width, height: 152), hideFront: true)
+            let surfaces = preview.simulation.surfaces
+            guard let front = surfaces.first(where: { $0.id == 2 }), let mask = preview.hiddenFocusedWindow else { return false }
+            return preview.simulation.width == width && surfaces.first { $0.id == 0 }?.width == width
+                && mask.x == front.x && mask.width == front.width && mask.y == front.y
+        }
         let hotkey = GlobalShortcutService()
         var received = false
         hotkey.onToggle = { received = true }
-        hotkey.configure(enabled: true, shortcut: .s)
-        checks["nativeHotkeyRegistered"] = hotkey.registered
+        hotkey.apply(enabled: true, shortcut: .s, to: settings)
+        checks["nativeHotkeyRegistered"] = hotkey.registered && settings.globalShortcutEnabled
         let collision = GlobalShortcutService()
-        collision.configure(enabled: true, shortcut: .s)
+        let otherSettings = Preferences(defaults: defaults)
+        collision.apply(enabled: true, shortcut: .s, to: otherSettings)
         checks["nativeHotkeyConflictReported"] = !collision.registered && collision.error != nil
+            && !otherSettings.globalShortcutEnabled && !Preferences(defaults: defaults).globalShortcutEnabled
+        collision.apply(enabled: true, shortcut: .p, to: otherSettings)
+        hotkey.apply(enabled: true, shortcut: .p, to: settings)
+        let afterConflict = Preferences(defaults: defaults)
+        checks["nativeHotkeyConflictKeepsPreviousKey"] = collision.registered && hotkey.registered && hotkey.error != nil
+            && settings.globalShortcut == .s && afterConflict.globalShortcut == .s && afterConflict.globalShortcutEnabled
+        collision.apply(enabled: false, shortcut: .p, to: otherSettings)
+        collision.apply(enabled: true, shortcut: .s, to: otherSettings)
+        checks["nativeHotkeyPreviousKeyStillReserved"] = !collision.registered && collision.error != nil
         var event: EventRef?
         if CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kEventHotKeyPressed), GetCurrentEventTime(), 0, &event) == noErr,
            let event {
-            var identifier = EventHotKeyID(signature: 0x57575448, id: 1)
+            var identifier = EventHotKeyID(signature: 0x57575448, id: GlobalShortcut.s.keyCode)
             SetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                               MemoryLayout<EventHotKeyID>.size, &identifier)
             SendEventToEventTarget(event, GetApplicationEventTarget())
             ReleaseEvent(event)
         }
         checks["nativeHotkeyCallbackDelivered"] = received
-        hotkey.configure(enabled: false, shortcut: .s)
-        collision.configure(enabled: true, shortcut: .s)
+        hotkey.apply(enabled: true, shortcut: .p, to: settings)
+        checks["nativeHotkeyCanChangeAfterConflict"] = hotkey.registered && hotkey.error == nil && settings.globalShortcut == .p
+        collision.apply(enabled: true, shortcut: .s, to: otherSettings)
         checks["nativeHotkeyReleasedForReuse"] = collision.registered
-        collision.configure(enabled: false, shortcut: .s)
+        collision.apply(enabled: false, shortcut: .s, to: otherSettings)
+        hotkey.apply(enabled: false, shortcut: .p, to: settings)
         let report: [String: Any] = ["passed": checks.values.allSatisfy { $0 }, "checks": checks,
                                     "note": "Isolated preferences, timers, temporary native hotkey registration and app-local event delivery. Does not change login items or send physical keyboard input; no live weather requests."]
         do {

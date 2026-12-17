@@ -2,212 +2,319 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WeatherCore
 
+enum SettingsPane: Int, CaseIterable {
+    case effects, displays, weather, general
+
+    var title: String {
+        switch self {
+        case .effects: String(localized: "Effects")
+        case .displays: String(localized: "Displays")
+        case .weather: String(localized: "Live Weather", table: "LiveWeather")
+        case .general: String(localized: "General")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .effects: "cloud.sun"
+        case .displays: "display.2"
+        case .weather: "cloud.sun.rain"
+        case .general: "gearshape"
+        }
+    }
+}
+
 struct SettingsView: View {
-    static let panelWidth: CGFloat = AppIdentity.usesKorean ? 450 : 504
+    static let panelWidth: CGFloat = 524
+    let pane: SettingsPane
     @ObservedObject var preferences: Preferences
     @ObservedObject var updater: AppUpdater
     @ObservedObject var weather: LiveWeatherService
     @ObservedObject var login: LoginItemService
     @ObservedObject var shortcuts: GlobalShortcutService
+    var rendersSnapshot = false
     let selectMode: (WeatherMode) -> Void
     let clear: () -> Void
     @State private var screens = NSScreen.screens
     @State private var availableApps: [ApplicationChoice] = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private var hasSelectedDisplay: Bool {
         screens.contains { preferences.isDisplayEnabled(DisplayIdentity.key(for: $0)) }
     }
 
     var body: some View {
-        ScrollView {
-            content.padding(24)
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    switch pane {
+                    case .effects:
+                        preview
+                        effectGrid
+                        windSettings
+                        accumulationSettings
+                    case .displays:
+                        displaySettings
+                        visibilitySettings
+                        excludedAppSettings
+                    case .weather:
+                        LiveWeatherSettingsView(service: weather, enabled: $preferences.liveWeatherEnabled,
+                                                city: $preferences.weatherCity, fallback: $preferences.fairWeatherMode)
+                    case .general:
+                        desktopSettings
+                        about
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20).padding(.vertical, 16)
+            }
+            footer.padding(.horizontal, 16).padding(.vertical, 10)
         }
-        .padding(.bottom, 24)
-        .frame(width: Self.panelWidth, height: min(820, max(320, (screens.map { $0.visibleFrame.height }.min() ?? 900) - 100)))
         .background(Color(nsColor: .windowBackgroundColor))
-        .overlay(alignment: .bottomTrailing) {
-            Text(String(localized: "Version \(AppIdentity.version)"))
-                .font(.caption).foregroundStyle(.secondary)
-                .padding(.trailing, 24).padding(.bottom, 6)
-        }
+        .toggleStyle(.switch)
+        .frame(minWidth: 420, idealWidth: Self.panelWidth, maxWidth: .infinity,
+               minHeight: 320, idealHeight: 740, maxHeight: .infinity)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             screens = NSScreen.screens
         }
     }
 
-    private var content: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .center) {
-                Text(AppIdentity.displayName).font(.system(size: 26, weight: .semibold, design: .rounded))
-                Spacer()
-                Image(systemName: preferences.mode.symbol)
-                    .font(.system(size: 30)).symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(Color(nsColor: preferences.mode.accent))
+    private var preview: some View {
+        GeometryReader { proxy in
+            DemoView(mode: preferences.mode, size: proxy.size, intensity: preferences.intensity,
+                     wind: preferences.effectiveWind, accumulation: preferences.accumulation,
+                     showEffectsOnFocusedWindow: preferences.showEffectsOnFocusedWindow,
+                     showSnowman: preferences.showSnowman, snowmanAppearance: preferences.snowmanAppearance,
+                     movementReactionEnabled: preferences.movementReactionEnabled,
+                     paused: preferences.paused, clearVersion: preferences.clearVersion)
+        }
+        .frame(height: 152)
+        .overlay(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Preview").font(.caption).foregroundStyle(.white.opacity(0.86))
+                Text(preferences.mode.title).font(.title2.weight(.semibold)).foregroundStyle(.white)
             }
+            .shadow(color: .black.opacity(0.8), radius: 2)
+            .padding(14)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Preview")
+        .accessibilityValue(preferences.mode.title)
+    }
 
-            DemoView(mode: preferences.mode, intensity: preferences.intensity, wind: preferences.effectiveWind, accumulation: preferences.accumulation, showEffectsOnFocusedWindow: preferences.showEffectsOnFocusedWindow, showSnowman: preferences.showSnowman, snowmanAppearance: preferences.snowmanAppearance, movementReactionEnabled: preferences.movementReactionEnabled, paused: preferences.paused, clearVersion: preferences.clearVersion)
-                .frame(height: 160)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .overlay(alignment: .topTrailing) {
-                    Text("Preview").font(.caption2).foregroundStyle(.white.opacity(0.5)).padding(10)
-                }
-
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 6) {
-                ForEach(WeatherMode.allCases, id: \.self) { mode in
-                    Toggle(isOn: Binding(
-                        get: { preferences.mode == mode },
-                        set: { if $0 { selectMode(mode) } }
-                    )) {
-                        Label(mode.title, systemImage: mode.symbol)
-                            .lineLimit(1).minimumScaleFactor(0.85)
-                            .frame(maxWidth: .infinity)
+    private var effectGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+            ForEach(WeatherMode.allCases, id: \.self) { mode in
+                let selected = preferences.mode == mode
+                Button { selectMode(mode) } label: {
+                    VStack(spacing: 5) {
+                        Image(systemName: mode.symbol)
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(contrast == .increased ? Color.primary : Color(nsColor: mode.accent))
+                            .font(.title2).frame(height: 23)
+                        Text(mode.title).font(.callout.weight(selected ? .semibold : .regular))
+                            .lineLimit(2).multilineTextAlignment(.center).padding(.horizontal, 4)
                     }
-                    .toggleStyle(.button)
-                    .tint(Color(nsColor: mode.accent))
-                }
-            }
-
-            GroupBox("Displays") {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(Array(screens.enumerated()), id: \.element) { index, screen in
-                        Toggle(isOn: Binding(
-                            get: { preferences.isDisplayEnabled(DisplayIdentity.key(for: screen)) },
-                            set: { preferences.setDisplayEnabled($0, for: DisplayIdentity.key(for: screen)) }
-                        )) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(index + 1). \(screen.localizedName)")
-                                    .lineLimit(1)
-                                Text(displayDetails(screen, primary: index == 0))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
+                    .frame(maxWidth: .infinity, minHeight: 68)
+                    .background(selected ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.045),
+                                in: RoundedRectangle(cornerRadius: 12))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12)
+                            .strokeBorder(contrast == .increased ? Color.primary : Color.accentColor,
+                                          lineWidth: selected ? 2 : (contrast == .increased ? 1 : 0))
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if selected {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                                .padding(6).accessibilityHidden(true)
                         }
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .help(screen.localizedName)
                     }
-                    Text(hasSelectedDisplay
-                         ? String(localized: "Effects and the snowman appear only on the displays you select.")
-                         : String(localized: "Select a display to show effects."))
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    .contentShape(Rectangle())
                 }
-                .padding(.vertical, 5)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .buttonStyle(.plain)
+                .accessibilityLabel(mode.title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: preferences.mode)
+    }
 
-            VStack(spacing: 15) {
-                HStack {
-                    Text("Intensity").frame(width: 72, alignment: .leading)
-                    Slider(value: $preferences.intensity, in: 0...1).accessibilityLabel("Intensity")
-                    Text("\(Int(preferences.intensity * 100))%")
-                        .monospacedDigit().foregroundStyle(.secondary).frame(width: 38, alignment: .trailing)
-                }
-                HStack {
-                    Text("Wind").frame(width: 72, alignment: .leading)
+    private var windSettings: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 12) {
+                percentage("Intensity", value: $preferences.intensity)
+                HStack(spacing: 12) {
+                    Text("Wind").frame(minWidth: 68, alignment: .leading)
                     Picker("Wind", selection: $preferences.wind) {
                         Text("← Left").tag(-1.0)
                         Text("None").tag(0.0)
                         Text("Right →").tag(1.0)
-                    }.pickerStyle(.segmented).labelsHidden()
+                    }
+                    .pickerStyle(.segmented).labelsHidden().frame(maxWidth: .infinity)
+                    .padding(.trailing, 52)
                 }
-                HStack {
-                    Text("Strength").frame(width: 72, alignment: .leading)
-                    Slider(value: $preferences.windStrength, in: 0...1).accessibilityLabel("Strength")
-                    Text("\(Int(preferences.windStrength * 100))%")
-                        .monospacedDigit().foregroundStyle(.secondary).frame(width: 38, alignment: .trailing)
+                percentage("Strength", value: $preferences.windStrength)
+                    .disabled(preferences.wind == 0)
+                    .help("Choose None to stop the wind. Choose a direction to restore the previous strength.")
+            }
+            .frame(maxWidth: .infinity)
+            .padding(9)
+        }
+    }
+
+    private func percentage(_ title: LocalizedStringKey, value: Binding<Double>) -> some View {
+        HStack(spacing: 12) {
+            Text(title).frame(minWidth: 68, alignment: .leading)
+            Slider(value: value, in: 0...1) { Text(title) }.labelsHidden().frame(maxWidth: .infinity)
+                .accessibilityValue(Text(value.wrappedValue, format: .percent.precision(.fractionLength(0))))
+            Text(value.wrappedValue, format: .percent.precision(.fractionLength(0)))
+                .monospacedDigit().foregroundStyle(.secondary)
+                .frame(minWidth: 40, alignment: .trailing)
+        }
+    }
+
+    private var accumulationSettings: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 11) {
+                Toggle(isOn: $preferences.accumulation) {
+                    Text(preferences.mode.accumulationLabel).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .disabled(preferences.wind == 0)
-                .help("Choose None to stop the wind. Choose a direction to restore the previous strength.")
-                Toggle("React to window movement and wind", isOn: $preferences.movementReactionEnabled)
-                    .toggleStyle(.switch)
-                    .help("Moving a window shakes snow loose. Strong winds lift leaves and petals back into the air.")
-                Toggle(preferences.mode.accumulationLabel, isOn: $preferences.accumulation)
-                    .toggleStyle(.switch)
-                Toggle("Show Snowman", isOn: $preferences.showSnowman)
-                    .toggleStyle(.switch)
-                    .disabled(preferences.mode != .snow)
-                    .help("Show a snowman when Snow is selected. You can drag it to a new position.")
-                Toggle("Accumulate on full-screen windows", isOn: $preferences.accumulateOnFullScreen)
-                    .toggleStyle(.switch)
+                if [.snow, .autumn, .cherryBlossom].contains(preferences.mode) {
+                    Divider()
+                    switchRow("React to window movement and wind", isOn: $preferences.movementReactionEnabled)
+                        .disabled(!preferences.accumulation)
+                        .help("Moving a window shakes snow loose. Strong winds lift leaves and petals back into the air.")
+                }
+                if preferences.mode == .snow {
+                    Divider()
+                    switchRow("Show Snowman", isOn: $preferences.showSnowman)
+                        .help("Show a snowman when Snow is selected. You can drag it to a new position.")
+                    if preferences.showSnowman { snowmanSettings }
+                }
+            }.padding(9)
+        }
+    }
+
+    private func switchRow(_ title: LocalizedStringKey, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) { Text(title).frame(maxWidth: .infinity, alignment: .leading) }
+    }
+
+    private var displaySettings: some View {
+        GroupBox("Displays") {
+            VStack(alignment: .leading, spacing: 12) {
+                DisplayMap(screens: screens, preferences: preferences)
+                ForEach(Array(screens.enumerated()), id: \.element) { index, screen in
+                    Toggle(isOn: Binding(
+                        get: { preferences.isDisplayEnabled(DisplayIdentity.key(for: screen)) },
+                        set: { preferences.setDisplayEnabled($0, for: DisplayIdentity.key(for: screen)) }
+                    )) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(index + 1). \(screen.localizedName)")
+                            Text(displayDetails(screen, primary: index == 0))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                Text(hasSelectedDisplay
+                     ? String(localized: "Effects and the snowman appear only on the displays you select.")
+                     : String(localized: "Select a display to show effects."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }.padding(9)
+        }
+    }
+
+    private var visibilitySettings: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                switchRow("Accumulate on full-screen windows", isOn: $preferences.accumulateOnFullScreen)
                     .disabled(!preferences.accumulation)
                     .help("Let effects settle on full-screen and maximized windows.")
-                VStack(alignment: .leading, spacing: 5) {
-                    Toggle("Show effects on the active window", isOn: $preferences.showEffectsOnFocusedWindow)
-                        .toggleStyle(.switch)
-                        .help("This applies to all effects. Anything that has settled stays in place while hidden.")
-                    Text("Turn this off to hide effects on and above the window you’re using.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                Divider()
+                switchRow("Show effects on the active window", isOn: $preferences.showEffectsOnFocusedWindow)
+                    .help("This applies to all effects. Anything that has settled stays in place while hidden.")
+                Text("Turn this off to hide effects on and above the window you’re using.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }.padding(9)
+        }
+    }
+
+    @ViewBuilder private var footer: some View {
+        if #available(macOS 26.0, *), !reduceTransparency, contrast == .standard, !rendersSnapshot {
+            controls.glassEffect(.regular, in: .rect(cornerRadius: 18))
+        } else {
+            controls.background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(contrast == .increased ? 0.8 : 0.16)))
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Label(statusText, systemImage: preferences.paused ? "pause.circle.fill" : (hasSelectedDisplay ? "checkmark.circle.fill" : "display"))
+                    .font(.callout.weight(.medium))
+                if let end = preferences.pauseUntil {
+                    Text(String(localized: "Effects return at \(end.formatted(date: .omitted, time: .shortened))"))
+                } else if let end = weather.manualUntil, !preferences.paused {
+                    Text(String(localized: "Live Weather resumes at \(end.formatted(date: .omitted, time: .shortened))"))
+                } else {
+                    Text(String(localized: "Version \(AppIdentity.version)"))
                 }
             }
-
-            snowmanSettings
-            excludedAppSettings
-            desktopSettings
-            LiveWeatherSettingsView(service: weather, enabled: $preferences.liveWeatherEnabled,
-                                    city: $preferences.weatherCity, fallback: $preferences.fairWeatherMode)
-
-            Divider()
-            HStack {
-                Circle().fill(preferences.paused || !hasSelectedDisplay ? .orange : .mint).frame(width: 7, height: 7)
-                Text(statusText)
-                    .font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Button("Clear Accumulation", action: clear).controlSize(.small)
+            .font(.caption)
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(1)
+            Spacer(minLength: 0)
+            ViewThatFits(in: .horizontal) {
+                Button(action: clear) { Label("Clear Accumulation", systemImage: "eraser") }.fixedSize()
+                Button(action: clear) { Label("Clear Accumulation", systemImage: "eraser") }
+                    .labelStyle(.iconOnly).fixedSize()
             }
-            HStack {
+            .help("Clear Accumulation")
+            Button {
+                preferences.paused.toggle()
+            } label: {
+                Label(preferences.paused ? String(localized: "Resume") : String(localized: "Pause"),
+                      systemImage: preferences.paused ? "play.fill" : "pause.fill")
+            }
+            .buttonStyle(.borderedProminent).fixedSize()
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+    }
+
+
+    private var about: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(AppIdentity.displayName).font(.headline)
+                    Spacer()
+                    Text(String(localized: "Version \(AppIdentity.version)")).foregroundStyle(.secondary)
+                }
 #if APP_STORE
+                Text("Updates are managed by the App Store.").font(.callout)
                 Text("No account needed. Effects work offline.\nLive Weather requires internet access.")
-                    .font(.caption).foregroundStyle(.secondary).lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-#else
-                Text("No account needed. Effects work offline.\nLive Weather and updates require internet access.")
-                    .font(.caption).foregroundStyle(.secondary).lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-#endif
-                Spacer()
-                Button {
-                    preferences.paused.toggle()
-                } label: {
-                    Label(preferences.paused ? String(localized: "Resume") : String(localized: "Pause"), systemImage: preferences.paused ? "play.fill" : "pause.fill")
-                }.buttonStyle(.borderedProminent).tint(.teal)
-            }
-            if let until = preferences.pauseUntil {
-                Text(String(localized: "Effects resume at \(until.formatted(date: .omitted, time: .shortened))."))
                     .font(.caption).foregroundStyle(.secondary)
-            }
-
-            Divider()
-#if APP_STORE
-            Text("Updates are managed by the App Store.")
-                .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Link("Privacy Policy", destination: AppIdentity.documentURL("PRIVACY"))
                     Link("Help & Support", destination: AppIdentity.documentURL("SUPPORT"))
-                }.font(.caption)
-                .fixedSize(horizontal: false, vertical: true)
-#else
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Toggle("Automatically check for updates", isOn: Binding(
-                        get: { updater.automaticallyChecksForUpdates },
-                        set: updater.setAutomaticallyChecksForUpdates
-                    ))
-                    .toggleStyle(.switch)
-                    .disabled(!updater.isConfigured)
-                    Spacer()
-                    Button("Check for Updates…", action: updater.checkForUpdates)
-                        .controlSize(.small)
-                        .disabled(!updater.canCheckForUpdates)
                 }
+#else
+                switchRow("Automatically check for updates", isOn: Binding(
+                    get: { updater.automaticallyChecksForUpdates }, set: updater.setAutomaticallyChecksForUpdates))
+                    .disabled(!updater.isConfigured)
                 Text(updater.isConfigured
                      ? String(localized: "Checks once a day. You choose when to install each update.")
                      : String(localized: "Update checks are unavailable in this build."))
                     .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+                Button("Check for Updates…", action: updater.checkForUpdates)
+                    .disabled(!updater.canCheckForUpdates)
+                Text("No account needed. Effects work offline.\nLive Weather and updates require internet access.")
+                    .font(.caption).foregroundStyle(.secondary)
 #endif
+            }.padding(9)
         }
     }
 
@@ -219,7 +326,7 @@ struct SettingsView: View {
     }
 
     private var snowmanSettings: some View {
-        GroupBox("Customize Snowman") {
+        DisclosureGroup("Customize Snowman") {
             VStack(spacing: 10) {
                 Picker("Hat", selection: $preferences.snowmanAppearance.hat) {
                     ForEach(SnowmanColor.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -235,7 +342,7 @@ struct SettingsView: View {
                 }
                 SnowmanPositionEditor(preferences: preferences, screens: screens)
             }.padding(.vertical, 5)
-        }.disabled(preferences.mode != .snow || !preferences.showSnowman)
+        }
     }
 
     private var excludedAppSettings: some View {
@@ -273,11 +380,15 @@ struct SettingsView: View {
     private var desktopSettings: some View {
         GroupBox("Quick Controls & Startup") {
             VStack(alignment: .leading, spacing: 12) {
-                Toggle("Use a keyboard shortcut to hide or show effects", isOn: $preferences.globalShortcutEnabled)
-                    .toggleStyle(.switch)
-                Picker("Keyboard Shortcut", selection: $preferences.globalShortcut) {
+                switchRow("Use a keyboard shortcut to hide or show effects", isOn: Binding(
+                    get: { preferences.globalShortcutEnabled },
+                    set: { shortcuts.apply(enabled: $0, shortcut: preferences.globalShortcut, to: preferences) }))
+
+                Picker("Keyboard Shortcut", selection: Binding(
+                    get: { preferences.globalShortcut },
+                    set: { shortcuts.apply(enabled: preferences.globalShortcutEnabled, shortcut: $0, to: preferences) })) {
                     ForEach(GlobalShortcut.allCases, id: \.self) { Text($0.title).tag($0) }
-                }.disabled(!preferences.globalShortcutEnabled)
+                }
                 if let error = shortcuts.error { Text(error).font(.caption).foregroundStyle(.orange) }
                 HStack {
                     Button("Hide for 30 Minutes") { preferences.pause(for: 30 * 60) }
@@ -286,23 +397,23 @@ struct SettingsView: View {
                     }
                 }.controlSize(.small)
                 if #available(macOS 27.3, *) {
-                    Toggle("Show time remaining in Live Activities", isOn: $preferences.showsLiveActivity)
-                        .toggleStyle(.switch)
+                    switchRow("Show time remaining in Live Activities", isOn: $preferences.showsLiveActivity)
+
                     Text("See when effects will return or Live Weather will resume. You can also add Window Weather to Control Center.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Text("Search for “Window Weather” in Shortcuts to change, hide, or show effects.")
                     .font(.caption).foregroundStyle(.secondary)
                 Divider()
-                Toggle("Open at login", isOn: Binding(get: { login.enabled }, set: { enabled in
+                switchRow("Open at login", isOn: Binding(get: { login.enabled }, set: { enabled in
                     if login.setEnabled(enabled), enabled { preferences.showSettingsOnLaunch = false }
-                })).toggleStyle(.switch)
-                Toggle("Show settings at launch", isOn: $preferences.showSettingsOnLaunch).toggleStyle(.switch)
+                }))
+                switchRow("Show settings at launch", isOn: $preferences.showSettingsOnLaunch)
                 Text("When you enable Open at login, settings stay closed at launch. Reopen them from the Dock or menu bar.")
                     .font(.caption).foregroundStyle(.secondary)
                 if login.needsApproval { Button("Allow in System Settings", action: login.openSettings) }
                 if let error = login.error { Text(error).font(.caption).foregroundStyle(.orange) }
-            }.padding(.vertical, 5)
+            }.padding(9)
         }.onAppear { login.refresh() }
     }
 
@@ -341,7 +452,9 @@ struct SettingsView: View {
 private struct ApplicationChoice: Identifiable { let id: String; let name: String }
 
 private struct DemoView: NSViewRepresentable {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let mode: WeatherMode
+    let size: CGSize
     let intensity: Double
     let wind: Double
     let accumulation: Bool
@@ -355,20 +468,18 @@ private struct DemoView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> PreviewWeatherView {
-        let view = PreviewWeatherView(frame: NSRect(x: 0, y: 0, width: 402, height: 160))
+        let view = PreviewWeatherView(frame: CGRect(origin: .zero, size: size))
         view.demoBackground = true
-        view.simulation.setSurfaces([
-            Surface(id: 1, x: 30, y: 105, width: 180, cornerRadius: WindowTracker.estimatedCornerRadius),
-            Surface(id: 2, x: 233, y: 75, width: 145, cornerRadius: WindowTracker.estimatedCornerRadius),
-            Surface(id: 0, x: 0, y: 159, width: 402)
-        ])
         return view
     }
 
     func updateNSView(_ view: PreviewWeatherView, context: Context) {
-        view.simulation.mode = mode
+        let animated = !paused && !reduceMotion && context.coordinator.lastMode != nil
+        view.transition(to: mode, animated: animated)
+        view.configureScene(size: size, hideFront: !showEffectsOnFocusedWindow)
         view.simulation.intensity = intensity
-        view.simulation.wind = wind
+        view.simulation.setWind(wind, animated: animated)
+        if view.simulation.accumulationEnabled != accumulation { view.finishTransition() }
         view.simulation.accumulationEnabled = accumulation
         view.simulation.movementReactionEnabled = movementReactionEnabled
         view.snowmanAppearance = snowmanAppearance
@@ -376,12 +487,8 @@ private struct DemoView: NSViewRepresentable {
             view.showSnowman = showSnowman
             view.needsDisplay = true
         }
-        let hiddenWindow = showEffectsOnFocusedWindow ? nil : WindowGeometry(id: 2, x: 233, y: 75, width: 145, height: 85)
-        if view.hiddenFocusedWindow != hiddenWindow {
-            view.hiddenFocusedWindow = hiddenWindow
-            view.needsDisplay = true
-        }
         if context.coordinator.clearVersion != clearVersion {
+            view.finishTransition()
             view.simulation.clearAccumulation()
             view.needsDisplay = true
             context.coordinator.clearVersion = clearVersion
@@ -391,7 +498,8 @@ private struct DemoView: NSViewRepresentable {
             context.coordinator.lastMode = mode
             view.needsDisplay = true
         }
-        view.paused = paused
+        view.paused = paused || reduceMotion
+        if view.paused { view.needsDisplay = true }
     }
 
     static func dismantleNSView(_ view: PreviewWeatherView, coordinator: Coordinator) { view.paused = true }
@@ -403,7 +511,25 @@ private struct DemoView: NSViewRepresentable {
 }
 
 final class PreviewWeatherView: WeatherView {
-    var paused = true { didSet { updateAnimation() } }
+    func configureScene(size: CGSize, hideFront: Bool) {
+        let w = size.width, h = size.height
+        guard w >= 1, h >= 1 else { return }
+        let front = Surface(id: 2, x: w * 0.56, y: h * 0.46, width: w * 0.37,
+                            cornerRadius: WindowTracker.estimatedCornerRadius)
+        if simulation.width != w || simulation.height != h || simulation.surfaces.isEmpty {
+            simulation.resize(width: w, height: h)
+            simulation.setSurfaces([
+                Surface(id: 1, x: w * 0.07, y: h * 0.65, width: w * 0.43, cornerRadius: front.cornerRadius),
+                front, Surface(id: 0, x: 0, y: h - 1, width: w)
+            ])
+            needsDisplay = true
+        }
+        let mask = hideFront ? WindowGeometry(id: front.id, x: front.x, y: front.y,
+                                             width: front.width, height: h - front.y) : nil
+        if mask != hiddenFocusedWindow { hiddenFocusedWindow = mask; needsDisplay = true }
+    }
+
+    var paused = true { didSet { if paused != oldValue { updateAnimation() } } }
     private(set) var animationTimer: Timer?
     private static let stopNotifications = [NSWindow.willCloseNotification, NSWindow.didMiniaturizeNotification]
     private static let visibilityNotifications = [NSWindow.didChangeOcclusionStateNotification,
@@ -432,13 +558,23 @@ final class PreviewWeatherView: WeatherView {
         updateAnimation()
     }
 
+    override func viewDidHide() {
+        super.viewDidHide()
+        stopAnimation()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        updateAnimation()
+    }
+
     @objc private func windowVisibilityChanged(_ notification: Notification) {
         // Reopening can post the notification before orderFront finishes.
         DispatchQueue.main.async { [weak self] in self?.updateAnimation() }
     }
 
     private func updateAnimation() {
-        guard !paused, let window, window.isVisible, !window.isMiniaturized,
+        guard !paused, !isHiddenOrHasHiddenAncestor, let window, window.isVisible, !window.isMiniaturized,
               window.occlusionState.contains(.visible) else { stopAnimation(); return }
         guard animationTimer == nil else { return }
         let timer = Timer(timeInterval: 1.0 / 24.0, repeats: true) { [weak self] _ in

@@ -34,8 +34,33 @@ enum Validation {
         return true
     }
 
+    @MainActor static func renderPanes(window: NSWindow, preferences: Preferences, to directory: String) async {
+        guard let tabs = window.contentViewController as? NSTabViewController else { return }
+        for appearance in [NSAppearance.Name.darkAqua, .aqua] {
+            window.appearance = NSAppearance(named: appearance)
+            let suffix = appearance == .darkAqua ? "" : "-light"
+            for pane in SettingsPane.allCases {
+                tabs.selectedTabViewItemIndex = pane.rawValue
+                try? await Task.sleep(for: .milliseconds(400))
+                let name = pane == .effects ? "settings" : "settings-\(pane)"
+                renderSettings(window: window, to: directory, filename: "\(name)\(suffix)-preview.png")
+                if pane == .effects && appearance == .darkAqua {
+                    preferences.showEffectsOnFocusedWindow = false
+                    try? await Task.sleep(for: .milliseconds(120))
+                    renderSettings(window: window, to: directory, filename: "settings-focus-hidden-preview.png")
+                    preferences.showEffectsOnFocusedWindow = true
+                }
+            }
+        }
+        window.setContentSize(NSSize(width: window.contentMinSize.width, height: 510))
+        tabs.selectedTabViewItemIndex = SettingsPane.effects.rawValue
+        preferences.mode = .cherryBlossom
+        try? await Task.sleep(for: .milliseconds(400))
+        renderSettings(window: window, to: directory, filename: "settings-compact-preview.png")
+    }
+
     static func renderSettings(window: NSWindow, to directory: String, filename: String = "settings-preview.png") {
-        guard let view = window.contentView else { return }
+        guard let view = window.contentView?.superview ?? window.contentView else { return }
         view.layoutSubtreeIfNeeded()
         guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: bitmap)
@@ -79,6 +104,24 @@ enum Validation {
     static func smokeTest(delegate: AppDelegate, output: String) {
         guard !blockGUIValidationIfNeeded(output: output) else { return }
         var checks: [String: Bool] = [:]
+        var sampling = WindowSampling()
+        checks["trackingCoastsAtFiveHz"] = sampling.due(at: 0, pressed: false, lowPower: false)
+            && !sampling.due(at: 0.1, pressed: false, lowPower: false)
+            && sampling.due(at: 0.2, pressed: false, lowPower: false)
+        checks["trackingProbesDragImmediately"] = sampling.due(at: 0.23, pressed: true, lowPower: false)
+        sampling.changed(at: 0.23)
+        checks["trackingFollowsMotionAndRespectsLowPower"] = sampling.due(at: 0.26, pressed: true, lowPower: false)
+            && !sampling.due(at: 0.31, pressed: true, lowPower: true)
+            && sampling.due(at: 0.36, pressed: true, lowPower: true)
+            && !sampling.due(at: 0.5, pressed: true, lowPower: false)
+        let preview = WeatherView(frame: CGRect(x: 0, y: 0, width: 204, height: 120))
+        preview.transition(to: .rain, animated: true, now: 1)
+        checks["effectTransitionHasIntermediateFrame"] = abs(preview.transitionProgress(at: 1.09) - 0.5) < 0.001
+        preview.transition(to: .autumn, animated: true, now: 1.09)
+        checks["effectTransitionCanRetarget"] = preview.simulation.mode == .autumn
+            && preview.transitionProgress(at: 1.09) == 0 && preview.transitionProgress(at: 1.28) == 1
+        preview.transition(to: .snow, animated: false, now: 1.1)
+        checks["reducedMotionSkipsTransition"] = preview.simulation.mode == .snow && preview.transitionProgress(at: 1.1) == 1
         guard let screen = NSScreen.main, let overlays = delegate.overlays else {
             writeSmoke(checks: ["displayAvailable": false], output: output)
             NSApp.terminate(nil)
@@ -237,7 +280,18 @@ enum Validation {
             }
             checks["applicationMenuOpensController"] = appActionSent && controller.isVisible
             let settingsPreview = preview(in: controller.contentView)
-            checks["settingsPreviewAnimatesWhenVisible"] = settingsPreview?.animationTimer?.isValid == true
+            func previewIsReady() -> Bool {
+                guard let current = preview(in: controller.contentView) else { return false }
+                return (current.animationTimer?.isValid == true) == !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            }
+            let tabs = controller.contentViewController as? NSTabViewController
+            checks["fourNativeSettingsPanes"] = tabs?.tabStyle == .toolbar && controller.toolbar != nil
+                && tabs?.tabViewItems.map(\.label) == SettingsPane.allCases.map(\.title)
+            checks["previewMatchesRenderedBounds"] = settingsPreview.map {
+                $0.bounds.width > 0 && $0.simulation.width == $0.bounds.width
+                    && $0.simulation.surfaces.first { $0.id == 0 }?.width == $0.bounds.width
+            } ?? false
+            checks["settingsPreviewAnimatesWhenVisible"] = previewIsReady()
             controller.close()
             let statusActionSent = invoke(statusItem)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -252,17 +306,22 @@ enum Validation {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                         checks["dockMenuReopensController"] = dockActionSent && controller.isVisible
                             && delegate.settingsWindow === controller
-                        checks["reopenedSettingsPreviewResumesTimer"] = settingsPreview?.animationTimer?.isValid == true
+                        checks["reopenedSettingsPreviewResumesTimer"] = previewIsReady()
                         controller.miniaturize(nil)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                             let wasMiniaturized = controller.isMiniaturized
                             checks["minimizedSettingsPreviewStopsTimer"] = settingsPreview != nil && settingsPreview?.animationTimer == nil
                             let handled = delegate.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                            // Wait for the Dock animation and AppKit's occlusion notification on every display.
+                            Task { @MainActor in
+                                for _ in 0..<40 {
+                                    if controller.isKeyWindow && controller.occlusionState.contains(.visible) && previewIsReady() { break }
+                                    try? await Task.sleep(for: .milliseconds(50))
+                                }
                                 checks["dockReopenRestoresMinimizedController"] = wasMiniaturized && handled
                                     && !controller.isMiniaturized && controller.isVisible
                                     && delegate.settingsWindow === controller
-                                checks["restoredSettingsPreviewResumesTimer"] = settingsPreview?.animationTimer?.isValid == true
+                                checks["restoredSettingsPreviewResumesTimer"] = previewIsReady()
                                 checks["controllerIsKeyAfterReopen"] = controller.isKeyWindow
                                 checks["controllerVisibleOnConnectedDisplay"] = NSScreen.screens.contains {
                                     $0.visibleFrame.intersects(controller.frame)
@@ -273,6 +332,7 @@ enum Validation {
                                     "settingsFrame": [controller.frame.minX, controller.frame.minY,
                                                       controller.frame.width, controller.frame.height],
                                     "wasMiniaturized": wasMiniaturized,
+                                    "appActive": NSApp.isActive, "canBecomeKey": controller.canBecomeKey,
                                     "note": "AppKit menu-action dispatch and reopen callbacks; physical Dock/menu-bar clicks are not injected."
                                 ]
                                 let cover = NSWindow(contentRect: controller.frame.insetBy(dx: -30, dy: -30),
@@ -286,9 +346,17 @@ enum Validation {
                                         && settingsPreview != nil && settingsPreview?.animationTimer == nil
                                     cover.close()
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                                        checks["uncoveredSettingsPreviewResumesTimer"] = settingsPreview?.animationTimer?.isValid == true
-                                        controller.close()
-                                        completion(checks)
+                                        checks["uncoveredSettingsPreviewResumesTimer"] = previewIsReady()
+                                        tabs?.selectedTabViewItemIndex = SettingsPane.displays.rawValue
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                                            checks["switchingPanesStopsPreview"] = settingsPreview != nil && settingsPreview?.animationTimer == nil
+                                            tabs?.selectedTabViewItemIndex = SettingsPane.effects.rawValue
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                                                checks["returningToEffectsRestoresPreview"] = previewIsReady()
+                                                controller.close()
+                                                completion(checks)
+                                            }
+                                        }
                                     }
                                 }
                             }

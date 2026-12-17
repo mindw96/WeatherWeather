@@ -161,6 +161,17 @@ enum DisplaySelectionValidation {
         let preferences = Preferences(defaults: defaults)
         var checks = ["monitorPreferenceDefaultsToAllEnabled": preferences.disabledDisplayIDs.isEmpty
             && preferences.isDisplayEnabled("display-a")]
+        let frames = [CGRect(x: 0, y: 0, width: 1200, height: 800),
+                      CGRect(x: -800, y: 0, width: 800, height: 800),
+                      CGRect(x: 0, y: 800, width: 1200, height: 400),
+                      CGRect(x: 0, y: -800, width: 1200, height: 800)]
+        let size = CGSize(width: 300, height: 200)
+        checks["monitorMapPreservesScaleAndInvertsVerticalAxis"] = DisplayMap.layout(frames, in: size) == [
+            CGRect(x: 130, y: 40, width: 120, height: 80), CGRect(x: 50, y: 40, width: 80, height: 80),
+            CGRect(x: 130, y: 0, width: 120, height: 40), CGRect(x: 130, y: 120, width: 120, height: 80)
+        ]
+        checks["monitorMapHandlesEmptyLayout"] = DisplayMap.layout([], in: size).isEmpty
+            && DisplayMap.layout(frames, in: .zero).isEmpty
         preferences.setDisplayEnabled(false, for: "display-a")
         preferences.setDisplayEnabled(false, for: "disconnected-display")
         let restored = Preferences(defaults: defaults)

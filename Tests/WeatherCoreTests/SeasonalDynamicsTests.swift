@@ -2,6 +2,30 @@ import XCTest
 @testable import WeatherCore
 
 final class SeasonalDynamicsTests: XCTestCase {
+    func testWindChangesContinueFromCurrentVelocityAndCalmStopsImmediately() {
+        let simulation = WeatherSimulation(width: 500, height: 500)
+        simulation.wind = 1
+        simulation.setWind(-1, animated: true)
+        simulation.update(deltaTime: 1.0 / 30)
+        let before = simulation.breeze
+        XCTAssertTrue((0..<1).contains(before))
+        simulation.setWind(1, animated: true)
+        XCTAssertEqual(simulation.breeze, before)
+        simulation.update(deltaTime: 0.005)
+        XCTAssertLessThan(simulation.breeze, before)
+        for _ in 0..<10 { simulation.update(deltaTime: 0.1) }
+        XCTAssertEqual(simulation.breeze, 1)
+        simulation.setWind(-0.6, animated: false)
+        XCTAssertEqual(simulation.breeze, -0.6)
+        simulation.setWind(0.8, animated: true)
+        simulation.update(deltaTime: 0.05)
+        simulation.setWind(0, animated: true)
+        simulation.update(deltaTime: 0.1)
+        XCTAssertEqual(simulation.breeze, 0)
+        simulation.setWind(.nan, animated: true)
+        XCTAssertTrue(simulation.breeze.isFinite)
+    }
+
     func testSnowDragShedsBoundedChunksButNotInitialResizeOrTeleport() {
         let simulation = snowyWindow()
         XCTAssertTrue(simulation.splashes.isEmpty)

@@ -11,8 +11,10 @@ struct LiveWeatherSettingsView: View {
     var body: some View {
         GroupBox(String(localized: "Live Weather", table: "LiveWeather")) {
             VStack(alignment: .leading, spacing: 10) {
-                Toggle(String(localized: "Match effects to the weather", table: "LiveWeather"), isOn: $enabled)
-                    .toggleStyle(.switch)
+                Toggle(isOn: $enabled) {
+                    Text(String(localized: "Match effects to the weather", table: "LiveWeather"))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 Text(String(localized: "Checks the weather about every 15 minutes. Open-Meteo receives your search terms and the coordinates of your chosen city. The app never requests your location.", table: "LiveWeather"))
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -78,7 +80,7 @@ struct LiveWeatherSettingsView: View {
                 }
                 .font(.caption2).foregroundStyle(.secondary)
             }
-            .padding(.vertical, 5)
+            .padding(9)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

@@ -33,9 +33,52 @@ typealias DrawingColor = UIColor
 
 class WeatherView: WeatherPlatformView {
     let simulation: WeatherSimulation
+
+    // Retain copy-on-write geometry, never full-screen bitmaps or screenshots.
+    private struct Scene {
+        let mode: WeatherMode
+        let particles: [Particle]
+        let settledParticles: [SettledParticle]
+        let piles: [Pile]
+        let splashes: [Splash]
+
+        init(_ simulation: WeatherSimulation) {
+            mode = simulation.mode
+            particles = simulation.particles
+            settledParticles = simulation.settledParticles
+            piles = simulation.piles
+            splashes = simulation.splashes
+        }
+    }
+    private var fading: [(scene: Scene, opacity: Double)] = []
+    private var fadeStart = 0.0
+
+    func finishTransition() { fading.removeAll() }
+
+    func transitionProgress(at now: TimeInterval) -> Double {
+        fading.isEmpty ? 1 : min(1, max(0, (now - fadeStart) / 0.18))
+    }
+
+    func transition(to mode: WeatherMode, animated: Bool, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        if !animated { finishTransition() }
+        guard simulation.mode != mode else { return }
+        if animated {
+            let amount = transitionProgress(at: now)
+            // A second selection picks up at each visible layer’s current opacity.
+            for index in fading.indices { fading[index].opacity *= 1 - amount }
+            fading.removeAll { $0.opacity < 0.02 }
+            if amount >= 0.02 { fading.append((Scene(simulation), amount)) }
+            if fading.count > 3, let faintest = fading.indices.min(by: { fading[$0].opacity < fading[$1].opacity }) {
+                fading.remove(at: faintest)
+            }
+            fadeStart = now
+        }
+        simulation.mode = mode
+    }
+
     var demoBackground = false
     var windowGeometry: [WindowGeometry] = [] {
-        didSet { if oldValue != windowGeometry { rebuildExclusions() } }
+        didSet { if oldValue != windowGeometry { finishTransition(); rebuildExclusions() } }
     }
     var hiddenFocusedWindow: WindowGeometry?
     var hiddenWindows: [WindowGeometry] = [] {
@@ -82,8 +125,21 @@ class WeatherView: WeatherPlatformView {
         drawWindows(in: context)
         guard !effectsHidden else { return }
 #endif
+        let amount = transitionProgress(at: ProcessInfo.processInfo.systemUptime)
+        if amount == 1 {
+            if !fading.isEmpty { finishTransition() }
+        } else {
+            for frame in fading {
+                drawWeather(in: context, simulation: frame.scene, alpha: frame.opacity * (1 - amount))
+            }
+        }
+        drawWeather(in: context, simulation: Scene(simulation), alpha: amount)
+    }
+
+    private func drawWeather(in context: CGContext, simulation: Scene, alpha: Double) {
         context.saveGState()
         defer { context.restoreGState() }
+        if alpha < 1 { context.setAlpha(alpha) }
         let excluded = hiddenWindows + (hiddenFocusedWindow.map { [$0] } ?? [])
         let excludedIDs = Set(excluded.map(\.id))
         if let hidden = hiddenFocusedWindow {
@@ -136,11 +192,11 @@ class WeatherView: WeatherPlatformView {
                         let pop = max(0, 1 - item.life / 0.45)
                         drawBubble(in: context, x: pile.x + localX,
                                    y: restingY, size: item.size * (1 + pop * 0.22),
-                                   opacity: 0.85 * (1 - pop))
+                                   opacity: alpha * 0.85 * (1 - pop))
                     } else if item.mode.isGlowing {
                         drawGlow(in: context, mode: item.mode, x: pile.x + localX, y: restingY,
                                  size: item.size, rotation: item.rotation, variant: item.variant,
-                                 opacity: min(1, item.life / 0.8), phase: item.life * 3 + Double(item.id % 19))
+                                 opacity: alpha * min(1, item.life / 0.8), phase: item.life * 3 + Double(item.id % 19))
                     } else {
                         drawSeasonal(in: context, mode: item.mode,
                                      x: pile.x + localX, y: restingY,
@@ -186,11 +242,11 @@ class WeatherView: WeatherPlatformView {
         for particle in simulation.particles {
             if simulation.mode == .bubbles {
                 drawBubble(in: context, x: particle.x, y: particle.y,
-                           size: particle.size, opacity: particle.opacity)
+                           size: particle.size, opacity: alpha * particle.opacity)
             } else if simulation.mode.isGlowing {
                 drawGlow(in: context, mode: simulation.mode, x: particle.x, y: particle.y,
                          size: particle.size, rotation: particle.rotation, variant: particle.variant,
-                         opacity: particle.opacity * min(1, particle.life), phase: particle.phase + particle.life * 3)
+                         opacity: alpha * particle.opacity * min(1, particle.life), phase: particle.phase + particle.life * 3)
             } else if simulation.mode.hasSettledParticles {
                 let flip = 0.4 + 0.6 * abs(cos(particle.rotation * 0.7 + particle.phase))
                 drawSeasonal(in: context, mode: simulation.mode,
