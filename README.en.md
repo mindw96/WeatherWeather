@@ -8,12 +8,12 @@ Window Weather adds eight animated effects to the windows you already use on you
 
 ## Install
 
-Window Weather runs on macOS 14 or later on Apple silicon and Intel Macs. Check the version on the download page for English support.
+Window Weather runs on macOS 14 or later on Apple silicon and Intel Macs. The [GitHub release of 1.2.0 (build 23)](https://github.com/mindw96/WeatherWeather/releases/tag/v1.2.0) is signed and notarized.
 
 | Source | Install | Update |
 | --- | --- | --- |
 | [Mac App Store](https://apps.apple.com/app/id6833310691) | Open the listing in your region and install the app. | Use the App Store. |
-| [GitHub Releases](https://github.com/mindw96/WeatherWeather/releases/latest) | Download the universal DMG and drag the app to Applications. If you prefer the universal ZIP, unzip it and move `WindowWeather.app` to Applications. | Choose **Check for Updates…** or leave automatic checks enabled. Sparkle checks daily and lets you choose when to install. |
+| [GitHub Releases](https://github.com/mindw96/WeatherWeather/releases/latest) | Download the [universal DMG](https://github.com/mindw96/WeatherWeather/releases/download/v1.2.0/WindowWeather-1.2.0-macOS-universal.dmg) and drag the app to Applications. If you prefer the [universal ZIP](https://github.com/mindw96/WeatherWeather/releases/download/v1.2.0/WindowWeather-1.2.0-macOS-universal.zip), unzip it and move `WindowWeather.app` to Applications. | Choose **Check for Updates…** or leave automatic checks enabled. Sparkle checks daily and lets you choose when to install. |
 
 For updates, stick with the source you installed from. The `-update.zip` file and `appcast.xml` on GitHub are for Sparkle.
 
