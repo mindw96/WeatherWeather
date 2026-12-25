@@ -42,6 +42,9 @@ enum CornerValidation {
             for mode in [WeatherMode.autumn, .cherryBlossom, .confetti, .bubbles] {
                 try checkSettledArtwork(mode: mode, checks: &checks)
             }
+            for mode in [WeatherMode.bubbles, .fireflies] {
+                try checkFlyingArtwork(mode: mode, checks: &checks)
+            }
             try checkBubbleEdges(checks: &checks)
             try checkRainFilm(checks: &checks, output: output)
             let bubbles = bubbleFixture(position: 0, life: 5)
@@ -78,6 +81,32 @@ enum CornerValidation {
             try? writeReport(checks, to: output, error: error.localizedDescription)
             fputs("Corner validation failed: \(error)\n", stderr)
         }
+    }
+
+    private static func checkFlyingArtwork(mode: WeatherMode, checks: inout [String: Bool]) throws {
+        let view = WeatherView(frame: NSRect(x: 0, y: 0, width: 480, height: 240), seed: 2026)
+        view.showSnowman = false
+        let sim = view.simulation
+        sim.mode = mode
+        sim.intensity = 1
+        for _ in 0..<300 { sim.update(deltaTime: 1 / 30.0) }
+        let prefix = mode.rawValue
+        let retina = CGRect(x: 0, y: 0, width: 960, height: 480)
+        let first = alphaSum(try render(view, scale: 2), in: retina)
+        let repeated = alphaSum(try render(view, scale: 2), in: retina)
+        checks["\(prefix)FlyingArtworkRepeatable"] = first > 0 && first == repeated
+        view.hiddenFocusedWindow = WindowGeometry(id: 7, x: 0, y: 0, width: 240, height: 240)
+        let clipped = try render(view, scale: 2)
+        checks["\(prefix)FlyingArtworkClipped"] = alphaSum(clipped, in: CGRect(x: 0, y: 0, width: 480, height: 480)) == 0
+            && alphaSum(clipped, in: retina) > 0
+        view.hiddenFocusedWindow = nil
+        let single = alphaSum(try render(view), in: view.bounds)
+        checks["\(prefix)FlyingArtworkScaleChange"] = abs(Double(first) / 4 - Double(single)) < Double(single) * 0.05
+        for _ in 0..<30 { sim.update(deltaTime: 1 / 30.0) }
+        let moved = alphaSum(try render(view, scale: 2), in: retina)
+        checks["\(prefix)FlyingArtworkAdvances"] = moved > 0 && moved != first
+        view.transition(to: .snow, animated: false)
+        checks["\(prefix)NoFlyingTrailOnSwitch"] = alphaSum(try render(view, scale: 2), in: retina) == 0
     }
 
     private static func checkSettledArtwork(mode: WeatherMode, checks: inout [String: Bool]) throws {

@@ -156,6 +156,7 @@ class WeatherView: WeatherPlatformView {
             }
         }
         context.setLineCap(.round)
+        if simulation.mode == .fireflies { context.setFillColor(Self.fireflyColor) }
         let settledBySurface = Dictionary(grouping: simulation.settledParticles, by: \.surfaceID)
 
         var nextTiles: [TileKey: Tile] = [:]
@@ -254,6 +255,12 @@ class WeatherView: WeatherPlatformView {
             SnowmanRenderer.draw(in: context, bounds: bounds, appearance: snowmanAppearance)
         }
 
+        // At 1x the rim can be thinner than a pixel. Keep those bubbles and cross-fades vector-sharp.
+        if simulation.mode == .bubbles && alpha == 1 && scale >= 2 {
+            drawFlyingBubbles(simulation.particles, in: context, scale: scale, budget: budget)
+            return
+        }
+        if alpha == 1, !bubbleImages.isEmpty { bubbleImages.removeAll() }
         if simulation.mode == .snow { context.setFillColor(DrawingColor.white.cgColor) }
         if simulation.mode == .rain { context.setStrokeColor(Self.rainColor) }
         for particle in simulation.particles {
@@ -316,6 +323,15 @@ class WeatherView: WeatherPlatformView {
     }
     private var settledTiles: [TileKey: Tile] = [:]
 
+    private func artworkContext(width: Int, height: Int, scale: Int) -> CGContext? {
+        let bitmap = CGContext(data: nil, width: width * scale, height: height * scale, bitsPerComponent: 8,
+                               bytesPerRow: width * scale * 4, space: CGColorSpaceCreateDeviceRGB(),
+                               bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        bitmap?.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+        bitmap?.setLineCap(.round)
+        return bitmap
+    }
+
     // Cache only narrow strips of stable artwork. Apply the current occlusion masks at composition.
     private func drawSettled(_ items: ArraySlice<SettledParticle>, on pile: Pile, in context: CGContext,
                              scale: Int, tiles: inout [TileKey: Tile], budget: inout Int) {
@@ -353,12 +369,8 @@ class WeatherView: WeatherPlatformView {
             if let tile = settledTiles[key], tile.mode == pile.mode, tile.image.width == width * scale,
                tile.shapes == shapes, cost <= budget {
                 tiles[key] = tile
-            } else if cost <= budget, let bitmap = CGContext(data: nil, width: width * scale, height: Int(rect.height) * scale,
-                           bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                           bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) {
-                bitmap.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+            } else if cost <= budget, let bitmap = artworkContext(width: width, height: Int(rect.height), scale: scale) {
                 bitmap.translateBy(x: -rect.minX, y: -rect.minY)
-                bitmap.setLineCap(.round)
                 paint(bitmap)
                 if let image = bitmap.makeImage() { tiles[key] = Tile(mode: pile.mode, shapes: shapes, image: image) }
             }
@@ -379,8 +391,6 @@ class WeatherView: WeatherPlatformView {
 
     private func drawGlow(in context: CGContext, mode: WeatherMode, x: Double, y: Double,
                           size: Double, rotation: Double, variant: Int, opacity: Double, phase: Double) {
-        context.saveGState()
-        defer { context.restoreGState() }
         let pulse = 0.55 + 0.45 * (0.5 + 0.5 * sin(phase))
         context.setAlpha(opacity * pulse)
         let silver = mode == .stardust && variant % 2 == 1
@@ -389,13 +399,15 @@ class WeatherView: WeatherPlatformView {
             context.drawRadialGradient(gradient, startCenter: center, startRadius: 0,
                                        endCenter: center, endRadius: size * (mode == .fireflies ? 2.4 : 1.35), options: [])
         }
-        context.translateBy(x: x, y: y)
-        context.rotate(by: rotation)
-        context.scaleBy(x: size, y: size)
         if mode == .fireflies {
-            context.setFillColor(Self.fireflyColor)
-            context.fillEllipse(in: CGRect(x: -0.36, y: -0.36, width: 0.72, height: 0.72))
+            let radius = size * 0.36
+            context.fillEllipse(in: CGRect(x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius))
         } else {
+            context.saveGState()
+            defer { context.restoreGState() }
+            context.translateBy(x: x, y: y)
+            context.rotate(by: rotation)
+            context.scaleBy(x: size, y: size)
             context.setFillColor(silver ? Self.silver : Self.gold)
             context.setStrokeColor(silver ? Self.silverEdge : Self.goldEdge)
             context.setLineWidth(0.07)
@@ -461,6 +473,42 @@ class WeatherView: WeatherPlatformView {
             context.fillPath()
         }
         context.restoreGState()
+    }
+
+    // Only size and opacity affect a flying bubble's artwork. Discard it as soon as it lands.
+    private struct BubbleKey: Hashable {
+        let size, opacity: Double
+        let scale: Int
+    }
+    private var bubbleImages: [BubbleKey: CGImage] = [:]
+
+    private func drawFlyingBubbles(_ particles: [Particle], in context: CGContext, scale: Int, budget: Int) {
+        var next: [BubbleKey: CGImage] = [:]
+        next.reserveCapacity(particles.count)
+        var remaining = budget
+        context.interpolationQuality = .low
+        for particle in particles {
+            let key = BubbleKey(size: particle.size, opacity: particle.opacity, scale: scale)
+            let side = ceil(particle.size) + 3
+            let half = side / 2
+            let width = Int(side)
+            let bytes = width * width * 4 * scale * scale
+            if bytes <= remaining, next[key] == nil {
+                if let image = bubbleImages[key] {
+                    next[key] = image
+                } else if let bitmap = artworkContext(width: width, height: width, scale: scale) {
+                    drawBubble(in: bitmap, x: half, y: half, size: particle.size, opacity: particle.opacity)
+                    next[key] = bitmap.makeImage()
+                }
+                if next[key] != nil { remaining -= bytes }
+            }
+            if let image = next[key] {
+                context.draw(image, in: CGRect(x: particle.x - half, y: particle.y - half, width: side, height: side))
+            } else {
+                drawBubble(in: context, x: particle.x, y: particle.y, size: particle.size, opacity: particle.opacity)
+            }
+        }
+        bubbleImages = next
     }
 
     private func drawBubble(in context: CGContext, x: Double, y: Double,
