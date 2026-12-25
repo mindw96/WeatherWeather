@@ -143,6 +143,45 @@ final class WeatherSimulationTests: XCTestCase {
         XCTAssertEqual(left.particles, right.particles)
     }
 
+    func testSnowIntensityRemainsDistinctAfterLongFalls() {
+        for (width, height, baseline) in [(1512.0, 982.0, 1112.0), (2560.0, 1440.0, 1598.0)] {
+            var previous = 0.0
+            for intensity in [0.0, 0.2, 0.4, 0.55, 0.8, 1.0] {
+                let simulation = WeatherSimulation(width: width, height: height, seed: 2026)
+                simulation.intensity = intensity
+                simulation.setSurfaces([Surface(id: 0, x: 0, y: height - 1, width: width)])
+                var total = 0
+                for frame in 0..<600 {
+                    simulation.update(deltaTime: 0.1)
+                    if frame >= 450 { total += simulation.particles.count }
+                }
+                let mean = Double(total) / 150
+                if intensity == 0 {
+                    XCTAssertEqual(mean, 0)
+                } else {
+                    XCTAssertGreaterThan(mean, previous * 1.05, "width \(width), intensity \(intensity)")
+                }
+                if intensity == 0.55 { XCTAssertEqual(mean, baseline, accuracy: baseline * 0.08) }
+                XCTAssertLessThanOrEqual(simulation.particles.count, WeatherSimulation.maximumParticles)
+                previous = mean
+            }
+        }
+    }
+
+    func testReducingHeavySnowKeepsLightSnowEnteringUntilZero() {
+        let simulation = WeatherSimulation(width: 2560, height: 1440, seed: 2026)
+        simulation.intensity = 1
+        for _ in 0..<400 { simulation.update(deltaTime: 0.1) }
+        let heavy = simulation.particles.count
+        simulation.intensity = 0.1
+        for _ in 0..<20 { simulation.update(deltaTime: 0.1) }
+        XCTAssertLessThan(simulation.particles.count, heavy)
+        XCTAssertTrue(simulation.particles.contains { $0.y < 0 })
+        simulation.intensity = 0
+        for _ in 0..<20 { simulation.update(deltaTime: 0.1) }
+        XCTAssertFalse(simulation.particles.contains { $0.y < 0 })
+    }
+
     func testParticleBudgetAndInvalidSettingsRemainFinite() {
         let simulation = WeatherSimulation(width: 32_768, height: 32_768)
         simulation.intensity = 100

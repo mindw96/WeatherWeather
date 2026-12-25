@@ -5,6 +5,14 @@ final class LiveWeatherPolicyTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private let city = WeatherCity(id: 1, name: "서울", country: "대한민국", latitude: 37.5665, longitude: 126.978)
 
+    func testWeatherRetriesDoubleUpToRegularInterval() {
+        var delay: TimeInterval = 0
+        for expected: TimeInterval in [30, 60, 120, 240, 480, 900, 900] {
+            delay = LiveWeatherPolicy.retryInterval(after: delay)
+            XCTAssertEqual(delay, expected)
+        }
+    }
+
     private func snapshot(code: Int, rain: Double = 0, showers: Double = 0, snowfall: Double = 0,
                           age: TimeInterval = 0) -> LiveWeatherSnapshot {
         LiveWeatherSnapshot(observedAt: now.addingTimeInterval(-age), weatherCode: code,

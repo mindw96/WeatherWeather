@@ -82,6 +82,8 @@ public struct SettledParticle: Equatable, Sendable {
     public var variant: Int
     /// Remaining lifetime in seconds; the renderer controls the mode's fade or pop.
     public var life: Double
+    // A wind-blown leaf keeps its remaining life but starts a new landing.
+    var timeAtRest: TimeInterval = 0
 
     public init(id: UInt64, mode: WeatherMode, surfaceID: UInt32, position: Double,
                 offsetY: Double, size: Double, rotation: Double, variant: Int, life: Double) {
@@ -145,7 +147,8 @@ public struct AccumulationSnapshot: Sendable {
 /// A deterministic, renderer-independent simulation. It imports no Apple UI APIs.
 /// Each instance belongs to one display; the host provides its visible window edges.
 public final class WeatherSimulation {
-    public static let maximumParticles = 1_600
+    public static let maximumParticles = 2_160
+    private static let standardParticleLimit = 1_600
     public static let maximumSplashes = 400
     public static let maximumSurfaces = 256
     public static let maximumSnowHeight = 18.0
@@ -360,6 +363,7 @@ public final class WeatherSimulation {
         for particle in sourceParticles {
             guard particle.surfaceID != 0, particle.mode == mode,
                   surfaceIDs.contains(particle.surfaceID),
+                  particle.timeAtRest.isFinite, particle.timeAtRest >= 0,
                   particle.position.isFinite, (0...1).contains(particle.position),
                   particle.offsetY.isFinite, particle.offsetY >= 0,
                   particle.offsetY <= maximumAccumulationHeight + 20,
@@ -372,10 +376,15 @@ public final class WeatherSimulation {
             if let existing = positions[particle.id] {
                 // A copied particle never becomes younger as it crosses a screen seam.
                 settledParticles[existing].life = min(settledParticles[existing].life, particle.life)
+                settledParticles[existing].timeAtRest = max(settledParticles[existing].timeAtRest, particle.timeAtRest)
             } else {
                 positions[particle.id] = settledParticles.count
                 settledParticles.append(particle)
             }
+        }
+        // Snapshots group by surface and display. Restore landing order before FIFO eviction.
+        settledParticles.sort {
+            $0.timeAtRest == $1.timeAtRest ? $0.life < $1.life : $0.timeAtRest > $1.timeAtRest
         }
         trimSettledParticles()
     }
@@ -415,11 +424,20 @@ public final class WeatherSimulation {
         case .fireflies: baseRate = 8
         case .stardust: baseRate = 18
         }
-        let rate = baseRate * min(width / 1_000, 4) * density
+        var rate = baseRate * min(width / 1_000, 4) * density
+        let limit = mode == .snow ? Self.maximumParticles : Self.standardParticleLimit
+        if mode == .snow {
+            // Live occupancy includes the actual fall time to the floor or a nearer window.
+            // Reserve headroom for heavy snow while keeping ~1,600 flakes at the 55% preset.
+            let target = Double(limit) * sqrt(density)
+            // Keep some flakes entering while older ones fall out after a slider reduction.
+            let slowestFall = (height + 85) / 30
+            rate = min(rate, max(target / slowestFall, target - Double(particles.count)))
+        }
         emissionRemainder += rate * dt
         let requested = Int(emissionRemainder)
         emissionRemainder -= Double(requested)
-        let count = min(requested, Self.maximumParticles - particles.count)
+        let count = min(requested, limit - particles.count)
         if count > 0 {
             for _ in 0..<count { spawnParticle(wind: breeze) }
         }
@@ -491,7 +509,10 @@ public final class WeatherSimulation {
         splashes.removeAll { $0.life <= 0 || $0.y > height + 30 }
 
         if mode.hasSettledParticles {
-            for index in settledParticles.indices { settledParticles[index].life -= dt }
+            for index in settledParticles.indices {
+                settledParticles[index].life -= dt
+                settledParticles[index].timeAtRest += dt
+            }
             settledParticles.removeAll { $0.life <= 0 }
             // No invisible collision ridge survives after the last resting particle expires.
             let occupied = Set(settledParticles.map(\.surfaceID))
@@ -710,7 +731,7 @@ public final class WeatherSimulation {
         let indices = Dictionary(uniqueKeysWithValues: piles.enumerated().map { ($0.element.surfaceID, $0.offset) })
         var lifted = Set<UInt64>()
         for item in settledParticles {
-            guard lifted.count < 4, particles.count < Self.maximumParticles else { break }
+            guard lifted.count < 4, particles.count < Self.standardParticleLimit else { break }
             guard item.life > 1, let index = indices[item.surfaceID],
                   random.between(0, 1) < (abs(wind) - 0.65) * deltaTime * 1.5 else { continue }
             let pile = piles[index], x = item.position * piles[index].width

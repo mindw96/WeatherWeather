@@ -5,7 +5,8 @@ import WeatherCore
 private final class WeatherValidationURLProtocol: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     private static var requestCount = 0
-    private static var returnsFailure = false
+    private static var statusCode = 200
+    private static var retryAfter: String?
     static let timestamp: Double = 1_800_000_000
 
     static var requests: Int {
@@ -15,12 +16,13 @@ private final class WeatherValidationURLProtocol: URLProtocol, @unchecked Sendab
 
     static func reset() {
         lock.lock(); defer { lock.unlock() }
-        requestCount = 0; returnsFailure = false
+        requestCount = 0; statusCode = 200; retryAfter = nil
     }
 
-    static func failRequests() {
+    static func failRequests(status: Int = 503, retryAfter: String? = nil) {
         lock.lock(); defer { lock.unlock() }
-        returnsFailure = true
+        statusCode = status
+        self.retryAfter = retryAfter
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -29,7 +31,7 @@ private final class WeatherValidationURLProtocol: URLProtocol, @unchecked Sendab
     override func startLoading() {
         Self.lock.lock()
         Self.requestCount += 1
-        let failure = Self.returnsFailure
+        let status = Self.statusCode, retryAfter = Self.retryAfter
         Self.lock.unlock()
         guard let url = request.url,
               let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else {
@@ -58,7 +60,8 @@ private final class WeatherValidationURLProtocol: URLProtocol, @unchecked Sendab
             "weather_code":\(code),"rain":0,"showers":0,"snowfall":0}}
             """.utf8)
         }
-        let response = HTTPURLResponse(url: url, statusCode: failure ? 503 : 200, httpVersion: nil, headerFields: nil)!
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
+                                       headerFields: retryAfter.map { ["Retry-After": $0] })!
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.04) { [self] in
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: data)
@@ -86,9 +89,10 @@ enum LiveWeatherValidation {
         let nextCity = WeatherCity(id: 2, name: "도시 B", latitude: 38, longitude: 127)
         var checks: [String: Bool] = [:]
         func waitForReply() async { try? await Task.sleep(nanoseconds: 150_000_000) }
-        func finishRequest() async {
+        func finishRequest(_ target: LiveWeatherService? = nil) async {
+            let pending = target ?? service
             for _ in 0..<100 {
-                if !service.isFetching && !service.isSearching { return }
+                if !pending.isFetching && !pending.isSearching { return }
                 try? await Task.sleep(nanoseconds: 20_000_000)
             }
         }
@@ -161,6 +165,75 @@ enum LiveWeatherValidation {
             && service.status.contains(korean ? "기본 효과" : "default effect")
             && service.status.hasPrefix(LiveWeatherError.invalidResponse.localizedDescription)
 
+        func automaticRequests(after seconds: TimeInterval) async -> Int {
+            let previous = WeatherValidationURLProtocol.requests
+            time.addTimeInterval(seconds)
+            service.refresh()
+            service.refresh() // Simulate a wake notification alongside the timer.
+            await finishRequest()
+            return WeatherValidationURLProtocol.requests - previous
+        }
+        var retries: [Int] = []
+        for delay: TimeInterval in [30, 60, 120, 240, 480, 900, 900] {
+            retries.append(await automaticRequests(after: delay - 1))
+            retries.append(await automaticRequests(after: 1))
+        }
+        checks["temporaryFailureRetriesAtIncreasingIntervals"] = retries == Array(repeating: [0, 1], count: 7).flatMap { $0 }
+        let beforeRecovery = WeatherValidationURLProtocol.requests
+        service.networkChanged(connected: true)
+        checks["initialNetworkPathIsNotRecovery"] = !service.isFetching
+        service.networkChanged(connected: false)
+        service.networkChanged(connected: true)
+        await finishRequest()
+        let afterRecovery = WeatherValidationURLProtocol.requests
+        service.networkChanged(connected: true)
+        service.networkChanged(connected: false)
+        service.networkChanged(connected: true)
+        checks["reconnectionRetriesOnceDespiteFlapping"] = !service.isFetching && afterRecovery == beforeRecovery + 1
+        time.addTimeInterval(31)
+        service.refresh(force: true)
+        service.networkChanged(connected: false)
+        service.networkChanged(connected: true)
+        await finishRequest()
+        checks["recoveryDuringFailingRequestRetriesOnce"] = WeatherValidationURLProtocol.requests == afterRecovery + 2
+
+        WeatherValidationURLProtocol.reset()
+        time = Date(timeIntervalSince1970: WeatherValidationURLProtocol.timestamp)
+        service.refresh(force: true)
+        service.networkChanged(connected: false)
+        service.networkChanged(connected: true)
+        await finishRequest()
+        service.networkChanged(connected: false)
+        service.networkChanged(connected: true)
+        let healthy = !service.isFetching && modes.last == .rain && WeatherValidationURLProtocol.requests == 1
+        let early = await automaticRequests(after: 899)
+        WeatherValidationURLProtocol.failRequests()
+        let due = await automaticRequests(after: 1)
+        checks["successRestoresRegularInterval"] = healthy && early == 0 && due == 1
+        checks["retryKeepsFreshObservation"] = modes.last == .rain && service.lastUpdated != nil
+        let firstRetry = await automaticRequests(after: 30)
+        checks["successResetsBackoff"] = firstRetry == 1
+        service.configure(enabled: false, city: nil, fallback: .snow)
+        service.networkChanged(connected: false)
+        service.networkChanged(connected: true)
+        checks["disableStopsRetries"] = await automaticRequests(after: 900) == 0
+
+        WeatherValidationURLProtocol.failRequests(status: 429, retryAfter: "120")
+        service.configure(enabled: true, city: city, fallback: .confetti)
+        await finishRequest()
+        service.networkChanged(connected: false)
+        service.networkChanged(connected: true)
+        service.refresh(force: true)
+        let blocked = !service.isFetching
+        service.configure(enabled: true, city: nextCity, fallback: .confetti)
+        let changedCity = !service.isFetching
+        service.configure(enabled: false, city: nil, fallback: .snow)
+        service.configure(enabled: true, city: city, fallback: .confetti)
+        checks["serverRetryAfterSurvivesReconfiguration"] = changedCity && !service.isFetching
+        let quotaEarly = await automaticRequests(after: 119)
+        let quotaDue = await automaticRequests(after: 1)
+        checks["serverRetryAfterRespected"] = blocked && quotaEarly == 0 && quotaDue == 1
+
         let before = WeatherValidationURLProtocol.requests
         var appliedInValidation = false
         let offline = LiveWeatherService(networkEnabled: false, session: session, automaticallyPolls: false) { _ in appliedInValidation = true }
@@ -183,7 +256,18 @@ enum LiveWeatherValidation {
         let initial = Preferences(defaults: defaults)
         initial.liveWeatherEnabled = true
         initial.weatherCity = city
+        WeatherValidationURLProtocol.reset()
+        time = Date(timeIntervalSince1970: WeatherValidationURLProtocol.timestamp)
+        initial.mode = .stardust
         var instance: LiveWeatherService? = launch(initial)
+        let held = initial.mode == .stardust && instance?.status.contains(korean ? "이전 효과" : "last effect") == true
+        await finishRequest(instance)
+        checks["relaunchHoldsLastEffectUntilWeatherArrives"] = held && initial.mode == .rain
+        WeatherValidationURLProtocol.failRequests()
+        instance = launch(initial)
+        let heldBeforeFailure = initial.mode == .rain
+        await finishRequest(instance)
+        checks["relaunchFallsBackOnlyAfterFailure"] = heldBeforeFailure && initial.mode == .autumn
         initial.mode = .bubbles
         instance?.manuallySelected(.bubbles)
         let originalEnd = instance?.manualUntil
@@ -211,7 +295,7 @@ enum LiveWeatherValidation {
         instance?.configure(enabled: false, city: nextCity, fallback: .autumn)
         checks["disablingClearsSavedOverride"] = instance?.manualUntil == nil && defaults.object(forKey: "manualWeatherOverride") == nil
 
-        // Relaunch in the last fraction of a second of an override, well before the regular 30-second poll.
+        // A restored override must expire independently of the next weather request.
         let clock = Date()
         var clockOffset = 0.0
         let clockService = LiveWeatherService(session: session, now: { Date().addingTimeInterval(clockOffset) },

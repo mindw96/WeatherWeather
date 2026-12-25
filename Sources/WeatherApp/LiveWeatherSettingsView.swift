@@ -15,7 +15,7 @@ struct LiveWeatherSettingsView: View {
                     Text(String(localized: "Match effects to the weather", table: "LiveWeather"))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Text(String(localized: "Checks the weather about every 15 minutes. Open-Meteo receives your search terms and the coordinates of your chosen city. The app never requests your location.", table: "LiveWeather"))
+                Text(String(localized: "Checks every 15 minutes and retries sooner after a connection failure. Open-Meteo receives your search terms and city coordinates. Your location is never requested.", table: "LiveWeather"))
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if enabled {

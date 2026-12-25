@@ -20,9 +20,10 @@
 "%@ Using the default effect." = "%@ Using the default effect.";
 "Weather data is over an hour old. Using the default effect." = "Weather data is over an hour old. Using the default effect.";
 "Using the default effect until weather data arrives." = "Using the default effect until weather data arrives.";
+"Checking the weather. Keeping your last effect for now." = "Checking the weather. Keeping your last effect for now.";
 "Live Weather" = "Live Weather";
 "Match effects to the weather" = "Match effects to the weather";
-"Checks the weather about every 15 minutes. Open-Meteo receives your search terms and the coordinates of your chosen city. The app never requests your location." = "Checks the weather about every 15 minutes. Open-Meteo receives your search terms and the coordinates of your chosen city. The app never requests your location.";
+"Checks every 15 minutes and retries sooner after a connection failure. Open-Meteo receives your search terms and city coordinates. Your location is never requested." = "Checks every 15 minutes and retries sooner after a connection failure. Open-Meteo receives your search terms and city coordinates. Your location is never requested.";
 "City name, e.g. Seattle or Seoul" = "City name, e.g. Seattle or Seoul";
 "Search for a city for Live Weather" = "Search for a city for Live Weather";
 "Search" = "Search";

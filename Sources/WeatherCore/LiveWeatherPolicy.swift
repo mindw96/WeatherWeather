@@ -120,8 +120,13 @@ public struct LiveWeatherSnapshot: Equatable, Sendable {
 
 public enum LiveWeatherPolicy {
     public static let refreshInterval: TimeInterval = 15 * 60
+    public static let firstRetryInterval: TimeInterval = 30
     public static let maximumAge: TimeInterval = 60 * 60
     public static let manualOverrideDuration: TimeInterval = 30 * 60
+
+    public static func retryInterval(after previous: TimeInterval) -> TimeInterval {
+        min(refreshInterval, max(firstRetryInterval, previous * 2))
+    }
 
     /// nil keeps the user's manual choice while its temporary override is active.
     public static func mode(snapshot: LiveWeatherSnapshot?, fallback: WeatherMode,

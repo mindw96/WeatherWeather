@@ -1,6 +1,6 @@
 # Window Weather privacy policy
 
-This policy covers Window Weather (쌓임쌓임) 1.2.0 for macOS, including the Mac App Store and GitHub editions. Updated December 16, 2026.
+This policy covers Window Weather (쌓임쌓임) for macOS, including the Mac App Store and GitHub editions. Updated December 25, 2026.
 
 Window Weather works without an account. The developer operates no sign-in service, advertising network, usage analytics, or tracking service for the app. You can choose effects offline. The optional weather service and the GitHub edition’s update checks use an internet connection.
 
@@ -23,7 +23,7 @@ macOS manages actions you add to Shortcuts and Control Center. If you turn on Li
 Live Weather starts off. If you enable it, Window Weather connects directly to Open-Meteo over HTTPS.
 
 - When you search for a city, `geocoding-api.open-meteo.com` receives your search text and the language requested for the results.
-- When you select a city, `api.open-meteo.com` receives that city’s latitude and longitude to look up the weather. The app checks about every 15 minutes while running. You can also refresh manually.
+- When you select a city, `api.open-meteo.com` receives that city’s latitude and longitude to look up the weather. The app normally checks every 15 minutes. You can also refresh manually. Starting in 1.2.1, a temporary failure can trigger another request for that city after 30 seconds to 15 minutes or when the connection returns.
 - Open-Meteo receives normal network request information, including your IP address. Window Weather does not request location permission or determine your device’s location.
 
 The selected city, including its coordinates, is saved locally. The app does not save a history of searches. Weather responses stay in memory. The weather session uses no persistent disk cache or cookie store.

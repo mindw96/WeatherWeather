@@ -20,6 +20,29 @@ struct WindowSampling {
     }
 }
 
+struct OverlaySuspension {
+    private static let resumeEvents: [Notification.Name: Notification.Name] = [
+        NSWorkspace.willSleepNotification: NSWorkspace.didWakeNotification,
+        NSWorkspace.screensDidSleepNotification: NSWorkspace.screensDidWakeNotification,
+        NSWorkspace.sessionDidResignActiveNotification: NSWorkspace.sessionDidBecomeActiveNotification
+    ]
+    static let notifications = Array(resumeEvents.keys) + resumeEvents.values
+    private var pending = Set<Notification.Name>()
+
+    func shouldRun(requested: Bool) -> Bool { requested && pending.isEmpty }
+
+    // Only the first suspension and the last matching resume change playback.
+    mutating func update(_ event: Notification.Name) -> Bool {
+        let wasEmpty = pending.isEmpty
+        if let resume = Self.resumeEvents[event] {
+            pending.insert(resume)
+        } else {
+            pending.remove(event)
+        }
+        return wasEmpty != pending.isEmpty
+    }
+}
+
 final class OverlayController {
     struct Display {
         let id: String
@@ -39,7 +62,7 @@ final class OverlayController {
     private var subscriptions: Set<AnyCancellable> = []
     private var workspaceObservers: [NSObjectProtocol] = []
     private var lastFrame = ProcessInfo.processInfo.systemUptime
-    private var asleep = false
+    private var suspension = OverlaySuspension()
 
     init(preferences: Preferences) {
         self.preferences = preferences
@@ -118,17 +141,10 @@ final class OverlayController {
                                                      object: nil, queue: .main) { [weak self] _ in
             self?.refreshSurfaces()
         })
-        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+        for name in OverlaySuspension.notifications {
             workspaceObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                self?.asleep = true
-                self?.setRunning(false)
-            })
-        }
-        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
-            workspaceObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                self?.asleep = false
-                self?.refreshSurfaces()
-                self?.setRunning(!(self?.preferences.paused ?? true))
+                guard let self, self.suspension.update(name) else { return }
+                self.setRunning(!self.preferences.paused)
             })
         }
         workspaceObservers.append(center.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -224,8 +240,9 @@ final class OverlayController {
     }
 
     private func refreshSnowmen(running: Bool? = nil) {
+        let show = suspension.shouldRun(requested: running ?? !preferences.paused)
         for display in displays {
-            display.snowman.update(running: (running ?? (!preferences.paused && !asleep)) && preferences.isDisplayEnabled(display.id),
+            display.snowman.update(running: show && preferences.isDisplayEnabled(display.id),
                                    mode: preferences.mode, enabled: preferences.showSnowman,
                                    hiddenWindow: display.view.hiddenFocusedWindow,
                                    appearance: preferences.snowmanAppearance, hiddenWindows: display.view.hiddenWindows,
@@ -237,7 +254,7 @@ final class OverlayController {
         animationTimer?.invalidate()
         animationTimer = nil
         sampling = WindowSampling()
-        let running = requested && !asleep
+        let running = suspension.shouldRun(requested: requested)
         displays.forEach {
             if running && preferences.isDisplayEnabled($0.id) {
                 $0.panel.orderFrontRegardless()

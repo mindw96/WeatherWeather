@@ -20,9 +20,10 @@
 "%@ Using the default effect." = "%@ 기본 효과로 표시합니다.";
 "Weather data is over an hour old. Using the default effect." = "날씨 정보가 1시간 이상 지나 기본 효과로 표시합니다.";
 "Using the default effect until weather data arrives." = "날씨 확인 전까지 기본 효과로 표시합니다.";
+"Checking the weather. Keeping your last effect for now." = "날씨를 확인하는 동안 이전 효과를 유지합니다.";
 "Live Weather" = "실제 날씨";
 "Match effects to the weather" = "실제 날씨에 맞춰 효과 바꾸기";
-"Checks the weather about every 15 minutes. Open-Meteo receives your search terms and the coordinates of your chosen city. The app never requests your location." = "선택한 도시의 날씨를 약 15분마다 확인합니다. 도시 검색어와 선택 도시의 좌표를 Open-Meteo에 전송하며, 기기의 현재 위치는 조회하지 않습니다.";
+"Checks every 15 minutes and retries sooner after a connection failure. Open-Meteo receives your search terms and city coordinates. Your location is never requested." = "약 15분마다 확인하며 연결이 끊기면 더 일찍 다시 시도합니다. 검색어와 선택한 도시의 좌표를 Open-Meteo에 보내며, 기기의 현재 위치는 요청하지 않습니다.";
 "City name, e.g. Seattle or Seoul" = "도시 이름 · 예: 서울, Busan";
 "Search for a city for Live Weather" = "날씨를 연동할 도시 검색";
 "Search" = "검색";

@@ -29,7 +29,7 @@ In **Effects**, choose **Snow** and enable **Show Snowman**. Drag its hat, body,
 
 ## Why doesn’t Live Weather match what I see outside?
 
-Under **Live Weather**, enable **Match effects to the weather** and choose a city. Check the country and region when several places have the same name. Weather data comes from [Open-Meteo](https://open-meteo.com/) and can differ from conditions on your street. The app checks about every 15 minutes while running.
+Under **Live Weather**, enable **Match effects to the weather** and choose a city. Check the country and region when several places have the same name. Weather data comes from [Open-Meteo](https://open-meteo.com/) and can differ from conditions on your street. The app normally checks every 15 minutes. Starting in 1.2.1, your previous effect stays visible during the first check after relaunch. After a connection failure, retries start at 30 seconds and gradually slow to once every 15 minutes. A restored connection can trigger an earlier check.
 
 - Choose **Refresh Weather** to check again. If you pick an effect yourself, it takes priority for 30 minutes. During that time, **Resume Live Weather** replaces **Refresh Weather** so you can switch back sooner.
 - Check the **When it’s dry** setting. Snow can appear on a dry day if you chose it as your fallback.

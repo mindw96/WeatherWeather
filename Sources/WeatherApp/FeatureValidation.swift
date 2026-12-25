@@ -61,6 +61,20 @@ enum FeatureValidation {
         checks["resumedPauseStaysCancelledAfterRelaunch"] = !Preferences(defaults: defaults).paused
         settings.paused = false
         checks["manualResumeCancelsTimer"] = settings.pauseUntil == nil
+        var suspension = OverlaySuspension()
+        let sessionEvents = [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.screensDidSleepNotification,
+                             NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification]
+        let playback = sessionEvents.map { event in
+            _ = suspension.update(event)
+            return suspension.shouldRun(requested: true)
+        }
+        checks["screenWakeWaitsForActiveSession"] = playback == [false, false, false, true]
+        let overlapping = [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
+                           NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification,
+                           NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification]
+        checks["onlyFirstSleepAndFinalWakeChangePlayback"] = overlapping.map { suspension.update($0) }
+            == [true, false, false, false, false, true]
+        checks["wakeRespectsManualPause"] = !suspension.shouldRun(requested: false) && suspension.shouldRun(requested: true)
         defaults.set(Date(timeIntervalSinceNow: -30), forKey: "pauseUntil")
         let expired = Preferences(defaults: defaults)
         checks["expiredPauseIsClearedOnLaunch"] = !expired.paused && expired.pauseUntil == nil

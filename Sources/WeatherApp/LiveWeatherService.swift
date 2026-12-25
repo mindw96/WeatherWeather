@@ -4,6 +4,7 @@ import AppKit
 import UIKit
 #endif
 import Combine
+import Network
 import WeatherCore
 
 @MainActor
@@ -27,7 +28,14 @@ final class LiveWeatherService: ObservableObject {
     private var fallback: WeatherMode = .snow
     private var snapshot: LiveWeatherSnapshot?
     private var lastError: String?
-    private var lastAttempt: Date?
+    private var lastCompletion: Date?
+    private var retryInterval: TimeInterval = 0
+    private var retryAfter: Date?
+    private var pathMonitor: NWPathMonitor?
+    private var wasConnected: Bool?
+    private var recoveredDuringRequest = false
+    private var lastRecovery: Date?
+    private var holdingRestoredMode = false
     private var lastAppliedMode: WeatherMode?
     private var generation = 0
     private var searchGeneration = 0
@@ -80,12 +88,19 @@ final class LiveWeatherService: ObservableObject {
         weatherTask?.cancel(); weatherTask = nil
         searchTask?.cancel(); searchTask = nil
         timer?.invalidate(); timer = nil
+        pathMonitor?.cancel(); pathMonitor = nil
+        wasConnected = nil; lastRecovery = nil; recoveredDuringRequest = false
         self.enabled = enabled
         self.city = validCity
-        snapshot = nil; lastUpdated = nil; lastAttempt = nil; lastError = nil
+        snapshot = nil; lastUpdated = nil; lastCompletion = nil; lastError = nil
+        // A server's Retry-After still applies to the same endpoint after a city change.
+        retryInterval = 0
         searchResults = []; searchError = nil
         lastAppliedMode = nil
         let saved = defaults?.dictionary(forKey: "manualWeatherOverride")
+        // Only the first configuration comes from the saved city. Expired overrides must fall back.
+        holdingRestoredMode = firstConfiguration && enabled && validCity != nil && saved == nil
+            && WeatherMode(rawValue: defaults?.string(forKey: "mode") ?? "") != nil
         if firstConfiguration, enabled, let validCity, saved?["cityID"] as? Int == validCity.id,
            let end = saved?["until"] as? Date, end > now() {
             // Preferences already restored the manually selected effect.
@@ -98,19 +113,45 @@ final class LiveWeatherService: ObservableObject {
         evaluate()
         guard enabled, validCity != nil, networkEnabled else { return }
         if automaticallyPolls {
-            let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.tick() }
+            let monitor = NWPathMonitor()
+            let token = generation
+            monitor.pathUpdateHandler = { [weak self] path in
+                Task { @MainActor in
+                    guard let self, self.generation == token else { return }
+                    self.networkChanged(connected: path.status == .satisfied)
+                }
             }
-            timer.tolerance = 5
-            RunLoop.main.add(timer, forMode: .common)
-            self.timer = timer
+            monitor.start(queue: .main)
+            pathMonitor = monitor
         }
         refresh()
+        scheduleNextCheck()
+    }
+
+    func networkChanged(connected: Bool) {
+        defer { wasConnected = connected }
+        guard connected else { recoveredDuringRequest = false; return }
+        guard wasConnected == false else { return }
+        if weatherTask != nil {
+            recoveredDuringRequest = true
+        } else {
+            retryAfterRecovery()
+        }
+    }
+
+    private func retryAfterRecovery() {
+        guard retryInterval > 0 else { return }
+        let time = now()
+        if let lastRecovery, time >= lastRecovery,
+           time.timeIntervalSince(lastRecovery) < LiveWeatherPolicy.firstRetryInterval { return }
+        lastRecovery = time
+        refresh(force: true)
     }
 
     /// Call after applying a choice from the weather buttons or menu.
     func manuallySelected(_ mode: WeatherMode) {
         guard enabled, let city else { return }
+        holdingRestoredMode = false
         let end = now().addingTimeInterval(LiveWeatherPolicy.manualOverrideDuration)
         manualUntil = end
         defaults?.set(["cityID": city.id, "until": end], forKey: "manualWeatherOverride")
@@ -145,9 +186,10 @@ final class LiveWeatherService: ObservableObject {
     func refresh(force: Bool = false) {
         guard enabled, networkEnabled, let city, city.isValid, weatherTask == nil else { return }
         let time = now()
-        if !force, let lastAttempt, time.timeIntervalSince(lastAttempt) >= 0,
-           time.timeIntervalSince(lastAttempt) < LiveWeatherPolicy.refreshInterval { return }
-        lastAttempt = time
+        if let retryAfter, time < retryAfter { return }
+        if !force, let lastCompletion, time >= lastCompletion,
+           time.timeIntervalSince(lastCompletion) < refreshDelay { return }
+        timer?.invalidate(); timer = nil
         isFetching = true
         let token = generation
         let url = Self.weatherURL(for: city)
@@ -160,18 +202,36 @@ final class LiveWeatherService: ObservableObject {
                 self.snapshot = observation
                 self.lastUpdated = observation.observedAt
                 self.lastError = nil
-                self.isFetching = false
-                self.weatherTask = nil
-                self.evaluate()
+                self.retryInterval = 0
+                self.retryAfter = nil
+                self.lastRecovery = nil
             } catch {
                 guard !Task.isCancelled, let self, self.generation == token, self.enabled else { return }
-                self.lastError = (error as? LiveWeatherError)?.errorDescription
-                    ?? String(localized: "Couldn’t reach the weather service.", table: "LiveWeather")
-                self.isFetching = false
-                self.weatherTask = nil
-                self.evaluate()
+                let http = (error as? HTTPFailure)?.response
+                self.retryAfter = http.flatMap { Self.retryDate(for: $0, now: self.now()) }
+                let temporary = error is URLError || http?.statusCode == 408 || (http?.statusCode ?? 0) >= 500
+                    || (http?.statusCode == 429 && self.retryAfter != nil)
+                self.retryInterval = temporary ? LiveWeatherPolicy.retryInterval(after: self.retryInterval) : 0
+                self.lastError = http != nil ? LiveWeatherError.invalidResponse.localizedDescription
+                    : (error as? LiveWeatherError)?.errorDescription
+                        ?? String(localized: "Couldn’t reach the weather service.", table: "LiveWeather")
             }
+            guard let self else { return }
+            self.lastCompletion = self.now()
+            self.holdingRestoredMode = false
+            self.isFetching = false
+            self.weatherTask = nil
+            self.evaluate()
+            if self.recoveredDuringRequest {
+                self.recoveredDuringRequest = false
+                self.retryAfterRecovery()
+            }
+            self.scheduleNextCheck()
         }
+    }
+
+    private var refreshDelay: TimeInterval {
+        retryInterval > 0 ? retryInterval : LiveWeatherPolicy.refreshInterval
     }
 
     func search(_ query: String) {
@@ -226,6 +286,29 @@ final class LiveWeatherService: ObservableObject {
     private func tick() {
         evaluate()
         refresh()
+        scheduleNextCheck()
+    }
+
+    private func scheduleNextCheck() {
+        guard automaticallyPolls, enabled, city != nil, weatherTask == nil,
+              var next = lastCompletion?.addingTimeInterval(refreshDelay) ?? retryAfter else { return }
+        // Recheck at the actual retry deadline, or earlier if cached weather is about to expire.
+        if let retryAfter { next = max(next, retryAfter) }
+        let time = now()
+        if let snapshot, snapshot.isFresh(at: time) {
+            next = min(next, snapshot.observedAt.addingTimeInterval(LiveWeatherPolicy.maximumAge + 1))
+        }
+        timer?.invalidate()
+        let token = generation
+        let timer = Timer(timeInterval: max(0, next.timeIntervalSince(time)), repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.generation == token else { return }
+                self.tick()
+            }
+        }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
     }
 
     private func evaluate() {
@@ -241,6 +324,10 @@ final class LiveWeatherService: ObservableObject {
         }
         guard networkEnabled else {
             status = String(localized: "Weather requests are disabled during testing.", table: "LiveWeather")
+            return
+        }
+        if holdingRestoredMode {
+            status = String(localized: "Checking the weather. Keeping your last effect for now.", table: "LiveWeather")
             return
         }
         if let mode = LiveWeatherPolicy.mode(snapshot: snapshot, fallback: fallback, now: time, manualUntil: manualUntil),
@@ -274,15 +361,33 @@ final class LiveWeatherService: ObservableObject {
         return components.url!
     }
 
+    private struct HTTPFailure: Error {
+        let response: HTTPURLResponse
+    }
+
+    private static func retryDate(for response: HTTPURLResponse, now: Date) -> Date? {
+        guard response.statusCode == 429 || response.statusCode == 503,
+              let value = response.value(forHTTPHeaderField: "Retry-After") else { return nil }
+        if let seconds = Int(value), seconds >= 0 {
+            return now.addingTimeInterval(TimeInterval(seconds))
+        }
+        let date = DateFormatter()
+        date.locale = Locale(identifier: "en_US_POSIX")
+        date.dateFormat = "EEE, dd MMM yyyy HH:mm:ss z"
+        return date.date(from: value)
+    }
+
     private static func fetch(_ url: URL, session: URLSession) async throws -> Data {
         let (data, response) = try await session.data(from: url)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+        guard let http = response as? HTTPURLResponse,
               http.url?.scheme == "https", http.url?.host == url.host,
               data.count <= 512_000 else { throw LiveWeatherError.invalidResponse }
+        guard http.statusCode == 200 else { throw HTTPFailure(response: http) }
         return data
     }
 
     deinit {
+        pathMonitor?.cancel()
         timer?.invalidate()
         manualTimer?.invalidate()
         weatherTask?.cancel()

@@ -32,6 +32,23 @@ final class AccumulationSynchronizationTests: XCTestCase {
         XCTAssertEqual(Array(right.piles[0].heights.prefix(20)), Array(reduced.prefix(20)))
     }
 
+    func testOverflowEvictsOldestLandingAcrossDisplaysRegardlessOfIDOrLifetime() {
+        let left = scene(x: 0, mode: .autumn), right = scene(x: -300, mode: .autumn)
+        func leaf(_ id: Int, position: Double, life: Double) -> SettledParticle {
+            SettledParticle(id: UInt64(id), mode: .autumn, surfaceID: 10, position: position,
+                            offsetY: 3, size: 8, rotation: 0, variant: 0, life: life)
+        }
+        let limit = WeatherSimulation.maximumSettledParticles
+        right.inheritSettledParticles(from: [leaf(limit + 1, position: 0.75, life: 85)])
+        right.update(deltaTime: 0.1)
+        // A recently re-landed leaf may have less life left than the older landing.
+        left.inheritSettledParticles(from: (1...limit).map { leaf($0, position: 0.25, life: 12) })
+        synchronize(left, right)
+        synchronize(left, right)
+        XCTAssertEqual(left.settledParticles, right.settledParticles)
+        XCTAssertEqual(Set(left.settledParticles.map(\.id)), Set(1...UInt64(limit)))
+    }
+
     func testLiftedParticleDoesNotReappearFromOffDisplayCopy() {
         let left = scene(x: 0, mode: .autumn), right = scene(x: -300, mode: .autumn)
         let item = SettledParticle(id: 123, mode: .autumn, surfaceID: 10, position: 0.25,
