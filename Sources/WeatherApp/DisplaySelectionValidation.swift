@@ -120,8 +120,13 @@ enum DisplaySelectionValidation {
                     checks["monitorDisabledSimulationDoesNotAdvance"] = simulation.particles == particles
                         && simulation.piles == piles && simulation.splashes == splashes && simulation.settledParticles == settled
                     if !activeBefore.isEmpty {
-                        checks["monitorOtherDisplaysKeepAnimating"] = overlays.displays.filter { $0.id != firstID }
-                            .map { $0.view.simulation.particles } != activeBefore
+                        let unchanged = overlays.displays.filter { $0.id != firstID }
+                            .map { $0.view.simulation.particles } == activeBefore
+                        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                            checks["monitorOtherDisplaysStayStill"] = unchanged && activeBefore.allSatisfy { !$0.isEmpty }
+                        } else {
+                            checks["monitorOtherDisplaysKeepAnimating"] = !unchanged
+                        }
                     }
                     selectOnly(0)
                 }

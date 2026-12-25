@@ -23,6 +23,10 @@ Version 1.2.0 supports English and Korean. To choose a language for Window Weath
 - To see snow collect, use a regular window with space above it and turn on **Effects → Snow → Let snow settle on windows**. For full-screen and maximized windows, also enable **Displays → Accumulate on full-screen windows**.
 - The preview works even when all displays are turned off in the app. Window Weather uses window geometry and does not need Screen Recording or Accessibility permission.
 
+## Why is the weather still?
+
+Starting in 1.3.0, turning on **Reduce Motion** in macOS keeps the desktop and preview still. The effect follows windows as you move them and stays hidden on excluded windows. You can still drag the snowman. Turning off Reduce Motion resumes animation unless you paused it in the app.
+
 ## How do I move the snowman?
 
 In **Effects**, choose **Snow** and enable **Show Snowman**. Drag its hat, body, or arm. If it’s hidden behind an excluded window, open **Customize Snowman → Position Snowman** and click or drag in the preview. You can choose a display if more than one is enabled. You can also focus the preview and use the arrow keys. The app remembers a position for each display.

@@ -68,6 +68,37 @@ final class AccumulationSynchronizationTests: XCTestCase {
         XCTAssertFalse(left.settledParticles.contains { $0.id == item.id })
     }
 
+    func testStationarySharedWindowReceivesExpiryAndReplacementWhileLocalWindowMoves() {
+        let left = scene(x: 0, mode: .autumn), right = scene(x: -300, mode: .autumn)
+        let local = Surface(id: 11, x: 0, y: 200, width: 200)
+        left.setSurfaces(left.surfaces + [local])
+        let leaf = SettledParticle(id: 1, mode: .autumn, surfaceID: 11, position: 0.5,
+                                   offsetY: 3, size: 8, rotation: 0, variant: 0, life: 40)
+        left.inheritSettledParticles(from: [leaf])
+        var other = leaf
+        other.id = 2
+        other.surfaceID = 10
+        other.position = 0.75
+        other.life = 0.05
+        right.inheritSettledParticles(from: [other])
+        synchronize(left, right)
+        synchronize(left, right)
+        XCTAssertEqual(left.settledParticles.map(\.id), [2, 1])
+        right.update(deltaTime: 0.1)
+        other.id = 3
+        other.life = leaf.life  // Same-frame ties keep the shared window first.
+        right.inheritSettledParticles(from: [other])
+        var moved = left.surfaces
+        moved[1].x += 10
+        left.setSurfaces(moved, inheriting: [left.accumulationSnapshot, right.accumulationSnapshot])
+        XCTAssertEqual(left.settledParticles, [other, leaf])
+        XCTAssertEqual(left.piles[1].x, 10)
+        right.clearAccumulation()
+        synchronize(left, right)
+        XCTAssertEqual(left.settledParticles, [leaf])
+        XCTAssertTrue(right.settledParticles.isEmpty)
+    }
+
     func testHandoffUsesLastSourceSnapshotEvenAfterWindowLeavesSource() {
         let source = scene(x: 0), destination = WeatherSimulation(width: 300, height: 400)
         source.inheritAccumulation(from: [pile(x: 0, height: 7)])

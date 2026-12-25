@@ -59,6 +59,7 @@ final class OverlayController {
     private var lastWindows: [WindowGeometry] = []
     private var lastSurfaceRefresh = 0.0
     private var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    private var clearVersionAtRequest: Int?
     private var subscriptions: Set<AnyCancellable> = []
     private var workspaceObservers: [NSObjectProtocol] = []
     private var lastFrame = ProcessInfo.processInfo.systemUptime
@@ -66,27 +67,33 @@ final class OverlayController {
 
     init(preferences: Preferences) {
         self.preferences = preferences
+        if reduceMotion { clearVersionAtRequest = preferences.clearVersion }
         rebuildDisplays()
         Publishers.CombineLatest3(preferences.$mode, preferences.$intensity, preferences.$accumulation)
             .sink { [weak self] mode, intensity, accumulation in
                 guard let self else { return }
                 self.displays.forEach {
+                    let simulation = $0.view.simulation
+                    if self.reduceMotion, simulation.mode != mode || simulation.intensity != intensity
+                        || simulation.accumulationEnabled != accumulation { self.clearVersionAtRequest = self.preferences.clearVersion }
                     $0.view.transition(to: mode, animated: $0.panel.isVisible && !self.reduceMotion)
-                    $0.view.simulation.intensity = intensity
-                    if !accumulation && $0.view.simulation.accumulationEnabled { $0.view.finishTransition() }
-                    $0.view.simulation.accumulationEnabled = accumulation
-                    $0.view.needsDisplay = true
+                    simulation.intensity = intensity
+                    if !accumulation && simulation.accumulationEnabled { $0.view.finishTransition() }
+                    simulation.accumulationEnabled = accumulation
+                    if self.clearVersionAtRequest == nil { $0.view.needsDisplay = true }
                 }
             }.store(in: &subscriptions)
         Publishers.CombineLatest(preferences.$wind, preferences.$windStrength)
             .sink { [weak self] direction, strength in
                 guard let self else { return }
                 self.displays.forEach {
+                    if self.reduceMotion, $0.view.simulation.wind != direction * strength { self.clearVersionAtRequest = self.preferences.clearVersion }
                     $0.view.simulation.setWind(direction * strength, animated: $0.panel.isVisible && !self.reduceMotion)
                 }
             }.store(in: &subscriptions)
         preferences.$movementReactionEnabled.sink { [weak self] enabled in
-            self?.displays.forEach { $0.view.simulation.movementReactionEnabled = enabled }
+            guard let self else { return }
+            self.displays.forEach { $0.view.simulation.movementReactionEnabled = enabled && !self.reduceMotion }
         }.store(in: &subscriptions)
         preferences.$snowmanAppearance.dropFirst().receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshSnowmen() }.store(in: &subscriptions)
@@ -129,13 +136,18 @@ final class OverlayController {
         workspaceObservers.append(center.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
                                                      object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
-            self.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            if self.reduceMotion {
-                self.displays.forEach {
+            let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            guard reduce != self.reduceMotion else { return }
+            self.reduceMotion = reduce
+            self.clearVersionAtRequest = nil
+            self.displays.forEach {
+                $0.view.simulation.movementReactionEnabled = !reduce && self.preferences.movementReactionEnabled
+                if reduce {
                     $0.view.finishTransition()
                     $0.view.simulation.wind = self.preferences.effectiveWind
                 }
             }
+            self.setRunning(!self.preferences.paused)
         })
         workspaceObservers.append(center.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
                                                      object: nil, queue: .main) { [weak self] _ in
@@ -168,7 +180,7 @@ final class OverlayController {
             view.simulation.mode = preferences.mode
             view.simulation.intensity = preferences.intensity
             view.simulation.wind = preferences.effectiveWind
-            view.simulation.movementReactionEnabled = preferences.movementReactionEnabled
+            view.simulation.movementReactionEnabled = preferences.movementReactionEnabled && !reduceMotion
             view.simulation.accumulationEnabled = preferences.accumulation
             view.showSnowman = false // Dedicated panel handles desktop dragging.
             panel.contentView = view
@@ -193,7 +205,7 @@ final class OverlayController {
         // Skip redundant burst work, keeping normal focus and cross-display synchronization.
         if let sampleTime {
             if windows != lastWindows { sampling.changed(at: sampleTime) }
-            else if sampleTime - lastSurfaceRefresh < 0.195 { return }
+            else if reduceMotion || sampleTime - lastSurfaceRefresh < 0.195 { return }
             lastSurfaceRefresh = sampleTime
         }
         lastWindows = windows
@@ -268,18 +280,21 @@ final class OverlayController {
         guard running, displays.contains(where: { preferences.isDisplayEnabled($0.id) }) else { return }
         lastFrame = ProcessInfo.processInfo.systemUptime
         let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-        let fps = lowPower ? 20.0 : 30.0
+        let fps = reduceMotion ? 5.0 : (lowPower ? 20.0 : 30.0)
         let animation = Timer(timeInterval: 1 / fps, repeats: true) { [weak self] _ in
             guard let self else { return }
             let now = ProcessInfo.processInfo.systemUptime
             let delta = min(0.1, max(0, now - self.lastFrame))
             self.lastFrame = now
-            if self.sampling.due(at: now, pressed: NSEvent.pressedMouseButtons & 1 != 0, lowPower: lowPower) {
+            if self.reduceMotion || self.sampling.due(at: now, pressed: NSEvent.pressedMouseButtons & 1 != 0, lowPower: lowPower) {
                 self.refreshSurfaces(sampleTime: now)
             }
+            if self.clearVersionAtRequest != nil { self.refreshStaticWeather() }
             for display in self.displays where self.preferences.isDisplayEnabled(display.id) {
-                display.view.simulation.update(deltaTime: delta)
-                display.view.needsDisplay = true
+                if !self.reduceMotion {
+                    display.view.simulation.update(deltaTime: delta)
+                    display.view.needsDisplay = true
+                }
                 display.snowman.updateHitTesting()
             }
         }
@@ -287,6 +302,25 @@ final class OverlayController {
         RunLoop.main.add(animation, forMode: .common)
         animationTimer = animation
         refreshSurfaces(running: running)
+        if reduceMotion { refreshStaticWeather() }
+    }
+
+    // Coalesce slider changes on the tracking clock, preserving a frozen scene across sleep and pause.
+    private func refreshStaticWeather() {
+        for display in displays where preferences.isDisplayEnabled(display.id) {
+            Self.prepareStill(display.view.simulation, requestedAt: clearVersionAtRequest,
+                              clearVersion: preferences.clearVersion)
+            display.view.needsDisplay = true
+        }
+        clearVersionAtRequest = nil
+    }
+
+    static func prepareStill(_ simulation: WeatherSimulation, requestedAt: Int?, clearVersion: Int) {
+        if requestedAt != nil { simulation.reset() }
+        guard simulation.particles.isEmpty, simulation.intensity > 0 else { return }
+        for _ in 0..<240 { simulation.update(deltaTime: 0.1) }
+        // A clear during a pending settings change must also apply to the newly prepared scene.
+        if let requestedAt, requestedAt != clearVersion { simulation.clearAccumulation() }
     }
 
     func clear() {

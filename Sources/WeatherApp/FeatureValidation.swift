@@ -153,6 +153,27 @@ enum FeatureValidation {
         staticScene(1, accumulation: true, clear: 1)
         staticScene(1, accumulation: true, clear: 1)
         checks["staticPreviewKeepsClear"] = !hasSnow() && preview.paused
+        let desktop = WeatherSimulation(width: 480, height: 280, seed: 2026)
+        desktop.setSurfaces([Surface(id: 0, x: 0, y: 279, width: 480)])
+        func hasPiles() -> Bool { desktop.piles.contains { $0.heights.contains { $0 > 0 } } }
+        OverlayController.prepareStill(desktop, requestedAt: nil, clearVersion: 0)
+        checks["staticDesktopStartsWithSnow"] = !desktop.particles.isEmpty && hasPiles()
+        let frozen = desktop.particles
+        desktop.clearAccumulation()
+        OverlayController.prepareStill(desktop, requestedAt: nil, clearVersion: 0)
+        checks["staticDesktopKeepsClearOnResume"] = frozen == desktop.particles && !hasPiles()
+        OverlayController.prepareStill(desktop, requestedAt: 0, clearVersion: 1)
+        checks["staticDesktopAppliesClearWhilePending"] = !desktop.particles.isEmpty && !hasPiles()
+        desktop.intensity = 0
+        OverlayController.prepareStill(desktop, requestedAt: 0, clearVersion: 0)
+        checks["staticDesktopAllowsZeroIntensity"] = desktop.particles.isEmpty && !hasPiles()
+        desktop.intensity = 0.75
+        desktop.accumulationEnabled = false
+        checks["staticDesktopShowsEveryEffectWithoutPiles"] = WeatherMode.allCases.allSatisfy {
+            desktop.mode = $0
+            OverlayController.prepareStill(desktop, requestedAt: 0, clearVersion: 0)
+            return !desktop.particles.isEmpty && desktop.settledParticles.isEmpty && !hasPiles()
+        }
         let hotkey = GlobalShortcutService()
         var received = false
         hotkey.onToggle = { received = true }

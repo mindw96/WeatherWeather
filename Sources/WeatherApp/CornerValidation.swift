@@ -39,6 +39,9 @@ enum CornerValidation {
                 checks["\(prefix)FocusedPileHidden"] = alphaSum(try render(view), in: view.bounds) == 0
                 try checkOverlap(mode: mode, checks: &checks)
             }
+            for mode in [WeatherMode.autumn, .cherryBlossom, .confetti, .bubbles] {
+                try checkSettledArtwork(mode: mode, checks: &checks)
+            }
             try checkBubbleEdges(checks: &checks)
             try checkRainFilm(checks: &checks, output: output)
             let bubbles = bubbleFixture(position: 0, life: 5)
@@ -75,6 +78,43 @@ enum CornerValidation {
             try? writeReport(checks, to: output, error: error.localizedDescription)
             fputs("Corner validation failed: \(error)\n", stderr)
         }
+    }
+
+    private static func checkSettledArtwork(mode: WeatherMode, checks: inout [String: Bool]) throws {
+        let view = WeatherView(frame: CGRect(x: 0, y: 0, width: 440, height: 150))
+        let sim = view.simulation
+        sim.mode = mode
+        sim.intensity = 0
+        let edge = Surface(id: 7, x: 12, y: 52, width: 400, cornerRadius: 16)
+        sim.setSurfaces([edge])
+        sim.inheritSettledParticles(from: (0..<100).map { i in
+            SettledParticle(id: UInt64(i), mode: mode, surfaceID: 7, position: Double(i) / 100,
+                            offsetY: 4, size: mode == .bubbles ? 12 : 8, rotation: 0.12, variant: i % 3, life: 8.1)
+        })
+        let prefix = mode.rawValue
+        let first = try render(view)
+        let total = alphaSum(first, in: view.bounds)
+        let seam = CGRect(x: 191, y: 44, width: 2, height: 9)
+        checks["\(prefix)CrossesTileBoundary"] = total > 0 && alphaSum(first, in: seam) > 0
+        let twice = try render(view, scale: 2)
+        let retina = alphaSum(twice, in: CGRect(x: 0, y: 0, width: 880, height: 300))
+        checks["\(prefix)RetinaUsesSameArtwork"] = abs(Double(retina) / 4 - Double(total)) < Double(total) * 0.05
+        view.windowGeometry = [WindowGeometry(id: 8, x: 150, y: 10, width: 80, height: 125, cornerRadius: 14)]
+        let covered = try render(view)
+        checks["\(prefix)CachedArtworkOccluded"] = alphaSum(covered, in: seam) == 0 && alphaSum(covered, in: view.bounds) > 0
+        view.windowGeometry = []
+        checks["\(prefix)CachedArtworkRevealed"] = alphaSum(try render(view), in: view.bounds) == total
+        var moved = edge
+        moved.y += 40
+        sim.setSurfaces([moved])
+        let relocated = try render(view)
+        checks["\(prefix)NoTrailAfterMove"] = alphaSum(relocated, in: view.bounds) == total
+            && alphaSum(relocated, in: CGRect(x: 0, y: 0, width: 440, height: 70)) == 0
+        for _ in 0..<(mode == .bubbles ? 80 : 41) { sim.update(deltaTime: 0.1) }
+        let faded = alphaSum(try render(view), in: view.bounds)
+        checks["\(prefix)CachedArtworkFades"] = faded > 0 && faded < total
+        sim.clearAccumulation()
+        checks["\(prefix)NoTrailAfterClear"] = alphaSum(try render(view), in: view.bounds) == 0
     }
 
     private static func checkRainFilm(checks: inout [String: Bool], output: URL) throws {

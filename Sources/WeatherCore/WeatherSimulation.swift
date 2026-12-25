@@ -231,7 +231,11 @@ public final class WeatherSimulation {
 
     /// Stable IDs preserve snow/water when a window moves. Removed IDs lose their pile.
     public func setSurfaces(_ newSurfaces: [Surface], inheriting snapshots: [AccumulationSnapshot] = []) {
-        guard newSurfaces != surfaces || !snapshots.isEmpty else { return }
+        if newSurfaces == surfaces {
+            // A stationary window can still gain or lose particles on another display.
+            if accumulationEnabled, !snapshots.isEmpty { synchronizeAccumulation(from: snapshots) }
+            return
+        }
         var ids = Set<UInt32>()
         surfaces = newSurfaces.compactMap { surface in
             guard ids.count < Self.maximumSurfaces,
@@ -278,47 +282,63 @@ public final class WeatherSimulation {
             var pile: Pile
             var displayWidth: Double
             var displayHeight: Double
-            var particles: [UInt64: SettledParticle]
+            var particles: [SettledParticle]
             func owns(_ position: Double) -> Bool {
                 let x = pile.x + position * pile.width
                 let y = pile.baselineY(at: position * pile.width)
                 return x >= 0 && x < displayWidth && y >= 0 && y < displayHeight
             }
         }
+        let ids = Set(piles.map(\.surfaceID))
+        let local = Dictionary(grouping: settledParticles, by: \.surfaceID)
         var sources: [UInt32: [Source]] = [:]
         for snapshot in snapshots where snapshot.displayWidth.isFinite && snapshot.displayWidth > 0
             && snapshot.displayHeight.isFinite && snapshot.displayHeight > 0 {
             let particles = Dictionary(grouping: snapshot.settledParticles, by: \.surfaceID)
-            for pile in snapshot.piles where pile.surfaceID != 0 && pile.mode == mode
+            for pile in snapshot.piles where pile.surfaceID != 0 && ids.contains(pile.surfaceID) && pile.mode == mode
                 && pile.width.isFinite && pile.width > 0 && pile.x.isFinite && pile.y.isFinite && !pile.heights.isEmpty {
-                let items = Dictionary((particles[pile.surfaceID] ?? []).map { ($0.id, $0) },
-                                       uniquingKeysWith: { first, _ in first })
+                let items = particles[pile.surfaceID] ?? []
                 sources[pile.surfaceID, default: []].append(Source(pile: pile, displayWidth: snapshot.displayWidth,
                                                                   displayHeight: snapshot.displayHeight, particles: items))
             }
         }
-        var transferred: [SettledParticle] = []
+        var replacements: [UInt32: [SettledParticle]] = [:]
         let cap = maximumAccumulationHeight
         for index in piles.indices where piles[index].surfaceID != 0 {
             guard let candidates = sources[piles[index].surfaceID], let fallback = candidates.first else { continue }
-            for bin in piles[index].heights.indices {
-                let position = Double(bin) / Double(piles[index].heights.count - 1)
-                let source = candidates.first(where: { $0.owns(position) }) ?? fallback
-                let value = source.pile.height(at: position * source.pile.width)
-                piles[index].heights[bin] = value.isFinite ? min(cap, max(0, value)) : 0
-            }
-            var visited = Set<UInt64>()
-            for candidate in candidates {
-                for id in candidate.particles.keys.sorted() where visited.insert(id).inserted {
-                    guard let particle = candidate.particles[id], particle.position.isFinite else { continue }
-                    // A missing item on its owning display means it expired or lifted off.
-                    let owner = candidates.first(where: { $0.owns(particle.position) }) ?? candidate
-                    if let value = owner.particles[id] { transferred.append(value) }
+            let pile = piles[index]
+            if !candidates.allSatisfy({ $0.pile.heights == pile.heights }) {
+                for bin in pile.heights.indices {
+                    let position = Double(bin) / Double(pile.heights.count - 1)
+                    let source = candidates.first(where: { $0.owns(position) }) ?? fallback
+                    let value = source.pile.height(at: position * source.pile.width)
+                    piles[index].heights[bin] = value.isFinite ? min(cap, max(0, value)) : 0
                 }
             }
+            let existing = local[pile.surfaceID] ?? []
+            guard mode.hasSettledParticles, !candidates.allSatisfy({ $0.particles == existing }) else { continue }
+            var transferred: [SettledParticle] = []
+            let items = candidates.map { source in
+                Dictionary(source.particles.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            }
+            var visited = Set<UInt64>()
+            for i in candidates.indices {
+                for id in items[i].keys.sorted() where visited.insert(id).inserted {
+                    guard let particle = items[i][id], particle.position.isFinite else { continue }
+                    // A missing item on its owning display means it expired or lifted off.
+                    let owner = candidates.firstIndex(where: { $0.owns(particle.position) }) ?? i
+                    if let value = items[owner][id] { transferred.append(value) }
+                }
+            }
+            replacements[pile.surfaceID] = transferred
         }
-        let synchronizedIDs = Set(piles.map(\.surfaceID)).intersection(sources.keys)
-        settledParticles.removeAll { synchronizedIDs.contains($0.surfaceID) }
+        guard !replacements.isEmpty else { return }
+        // Preserve the original tie order for landings in the same frame.
+        let transferred = piles.flatMap { pile -> [SettledParticle] in
+            guard sources[pile.surfaceID] != nil else { return [] }
+            return replacements[pile.surfaceID] ?? (local[pile.surfaceID] ?? []).sorted { $0.id < $1.id }
+        }
+        settledParticles.removeAll { sources[$0.surfaceID] != nil }
         inheritSettledParticles(from: transferred)
     }
 

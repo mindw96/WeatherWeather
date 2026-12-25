@@ -158,6 +158,9 @@ class WeatherView: WeatherPlatformView {
         context.setLineCap(.round)
         let settledBySurface = Dictionary(grouping: simulation.settledParticles, by: \.surfaceID)
 
+        var nextTiles: [TileKey: Tile] = [:]
+        var budget = 8 * 1024 * 1024
+        let scale = drawingScale(in: context)
         // Paint rear accumulation first, just like the windows carrying it.
         for pile in simulation.piles.reversed() {
             // Mounds and settled shapes extend above the window's rectangle.
@@ -185,7 +188,14 @@ class WeatherView: WeatherPlatformView {
             }
             guard !context.boundingBoxOfClipPath.isEmpty else { context.restoreGState(); continue }
             if simulation.mode.hasSettledParticles {
-                for item in settled {
+                // Fading and airborne objects keep their original draw order and opacity.
+                var start = settled.endIndex
+                if alpha == 1, scale > 0, !simulation.mode.isGlowing {
+                    let cutoff = simulation.mode == .bubbles ? 0.45 : 8
+                    let firstStable = settled.lastIndex { $0.life < cutoff }.map { $0 + 1 } ?? 0
+                    if settled.count - firstStable >= 24 { start = firstStable }
+                }
+                for item in settled[..<start] {
                     let localX = item.position * pile.width
                     let restingY = pile.baselineY(at: localX) - item.offsetY
                     if item.mode == .bubbles {
@@ -201,8 +211,11 @@ class WeatherView: WeatherPlatformView {
                         drawSeasonal(in: context, mode: item.mode,
                                      x: pile.x + localX, y: restingY,
                                      size: item.size, rotation: item.rotation, variant: item.variant,
-                                     opacity: min(1, item.life / 8), horizontalScale: 1)
+                                     opacity: alpha * min(1, item.life / 8), horizontalScale: 1)
                     }
+                }
+                if start < settled.endIndex {
+                    drawSettled(settled[start...], on: pile, in: context, scale: scale, tiles: &nextTiles, budget: &budget)
                 }
                 context.restoreGState()
                 continue
@@ -227,6 +240,8 @@ class WeatherView: WeatherPlatformView {
             context.restoreGState()
         }
 
+        if alpha == 1 { settledTiles = nextTiles }
+
         // Foreground piles may rise above their own frames into an excluded rear
         // window. They already obey window order; only free objects use this mask.
         for path in excludedPaths {
@@ -239,6 +254,8 @@ class WeatherView: WeatherPlatformView {
             SnowmanRenderer.draw(in: context, bounds: bounds, appearance: snowmanAppearance)
         }
 
+        if simulation.mode == .snow { context.setFillColor(DrawingColor.white.cgColor) }
+        if simulation.mode == .rain { context.setStrokeColor(Self.rainColor) }
         for particle in simulation.particles {
             if simulation.mode == .bubbles {
                 drawBubble(in: context, x: particle.x, y: particle.y,
@@ -252,13 +269,13 @@ class WeatherView: WeatherPlatformView {
                 drawSeasonal(in: context, mode: simulation.mode,
                              x: particle.x, y: particle.y, size: particle.size,
                              rotation: particle.rotation, variant: particle.variant,
-                             opacity: particle.opacity, horizontalScale: flip)
+                             opacity: alpha * particle.opacity, horizontalScale: flip)
             } else if simulation.mode == .snow {
-                context.setFillColor(DrawingColor(calibratedWhite: 1, alpha: particle.opacity).cgColor)
+                context.setAlpha(alpha * particle.opacity)
                 context.fillEllipse(in: CGRect(x: particle.x - particle.size / 2, y: particle.y - particle.size / 2, width: particle.size, height: particle.size))
             } else {
                 let length = 9 + particle.size * 4
-                context.setStrokeColor(DrawingColor(calibratedRed: 0.48, green: 0.75, blue: 1, alpha: particle.opacity * 0.72).cgColor)
+                context.setAlpha(alpha * particle.opacity * 0.72)
                 context.setLineWidth(max(0.6, particle.size * 0.4))
                 context.move(to: CGPoint(x: particle.x, y: particle.y))
                 context.addLine(to: CGPoint(x: particle.x - particle.vx / max(1, particle.vy) * length, y: particle.y - length))
@@ -266,12 +283,99 @@ class WeatherView: WeatherPlatformView {
             }
         }
         for splash in simulation.splashes {
-            context.setFillColor(DrawingColor.white.withAlphaComponent(min(0.95, splash.life * 2)).cgColor)
+            context.setAlpha(alpha * min(0.95, splash.life * 2))
             let width = splash.size
             context.fillEllipse(in: CGRect(x: splash.x - width / 2, y: splash.y - width / 2,
                                           width: width, height: width))
         }
     }
+
+    private func drawingScale(in context: CGContext) -> Int {
+        let transform = context.ctm
+        guard transform.b == 0, transform.c == 0, transform.a == abs(transform.d) else { return 0 }
+        var scale = transform.a
+#if os(macOS)
+        // AppKit can record drawing commands at 1x before compositing to a Retina panel.
+        if scale == 1, let window { scale = window.backingScaleFactor }
+#endif
+        return (1...3).contains(scale) && scale.rounded() == scale ? Int(scale) : 0
+    }
+
+    private struct TileKey: Hashable {
+        let surface: UInt32
+        let column: Int
+    }
+    private struct Shape: Equatable {
+        let x, y, size, rotation: Double
+        let variant: Int
+    }
+    private struct Tile {
+        let mode: WeatherMode
+        let shapes: [Shape]
+        let image: CGImage
+    }
+    private var settledTiles: [TileKey: Tile] = [:]
+
+    // Cache only narrow strips of stable artwork. Apply the current occlusion masks at composition.
+    private func drawSettled(_ items: ArraySlice<SettledParticle>, on pile: Pile, in context: CGContext,
+                             scale: Int, tiles: inout [TileKey: Tile], budget: inout Int) {
+        let width = 192
+        let clip = context.boundingBoxOfClipPath.intersection(bounds)
+        var columns: [Int: [Shape]] = [:]
+        for item in items {
+            let local = item.position * pile.width
+            let x = pile.x + local, y = pile.baselineY(at: local) - item.offsetY
+            let pad = item.size + 1
+            guard x + pad > clip.minX, x - pad < clip.maxX, y + pad > clip.minY, y - pad < clip.maxY else { continue }
+            let shape = Shape(x: x, y: y, size: item.size, rotation: item.rotation, variant: item.variant)
+            for column in Int(floor((x - pad) / Double(width)))...Int(floor((x + pad) / Double(width))) {
+                columns[column, default: []].append(shape)
+            }
+        }
+        for (column, shapes) in columns {
+            let key = TileKey(surface: pile.surfaceID, column: column)
+            guard let minY = shapes.lazy.map({ $0.y - $0.size - 1 }).min(),
+                  let maxY = shapes.lazy.map({ $0.y + $0.size + 1 }).max() else { continue }
+            let top = floor(minY), bottom = ceil(maxY)
+            let rect = CGRect(x: Double(column * width), y: top, width: Double(width), height: bottom - top)
+            guard rect.intersects(clip) else { continue }
+            func paint(_ destination: CGContext) {
+                for shape in shapes {
+                    if pile.mode == .bubbles {
+                        drawBubble(in: destination, x: shape.x, y: shape.y, size: shape.size, opacity: 0.85)
+                    } else {
+                        drawSeasonal(in: destination, mode: pile.mode, x: shape.x, y: shape.y, size: shape.size,
+                                     rotation: shape.rotation, variant: shape.variant, opacity: 1, horizontalScale: 1)
+                    }
+                }
+            }
+            let cost = width * Int(rect.height) * 4 * scale * scale
+            if let tile = settledTiles[key], tile.mode == pile.mode, tile.image.width == width * scale,
+               tile.shapes == shapes, cost <= budget {
+                tiles[key] = tile
+            } else if cost <= budget, let bitmap = CGContext(data: nil, width: width * scale, height: Int(rect.height) * scale,
+                           bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                           bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) {
+                bitmap.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+                bitmap.translateBy(x: -rect.minX, y: -rect.minY)
+                bitmap.setLineCap(.round)
+                paint(bitmap)
+                if let image = bitmap.makeImage() { tiles[key] = Tile(mode: pile.mode, shapes: shapes, image: image) }
+            }
+            if let tile = tiles[key] {
+                budget -= cost
+                context.draw(tile.image, in: rect)
+            } else {
+                context.saveGState()
+                context.clip(to: rect)
+                paint(context)
+                context.restoreGState()
+            }
+        }
+    }
+
+    private static let rainColor = DrawingColor(calibratedRed: 0.48, green: 0.75, blue: 1, alpha: 1).cgColor
+    private static let veinColor = DrawingColor(calibratedRed: 0.36, green: 0.17, blue: 0.07, alpha: 0.52).cgColor
 
     private func drawGlow(in context: CGContext, mode: WeatherMode, x: Double, y: Double,
                           size: Double, rotation: Double, variant: Int, opacity: Double, phase: Double) {
@@ -279,30 +383,32 @@ class WeatherView: WeatherPlatformView {
         defer { context.restoreGState() }
         let pulse = 0.55 + 0.45 * (0.5 + 0.5 * sin(phase))
         context.setAlpha(opacity * pulse)
+        let silver = mode == .stardust && variant % 2 == 1
+        if let gradient = silver ? Self.silverGlow : Self.warmGlow {
+            let center = CGPoint(x: x, y: y)
+            context.drawRadialGradient(gradient, startCenter: center, startRadius: 0,
+                                       endCenter: center, endRadius: size * (mode == .fireflies ? 2.4 : 1.35), options: [])
+        }
         context.translateBy(x: x, y: y)
         context.rotate(by: rotation)
         context.scaleBy(x: size, y: size)
-        let silver = mode == .stardust && variant % 2 == 1
-        if let gradient = silver ? Self.silverGlow : Self.warmGlow {
-            context.drawRadialGradient(gradient, startCenter: .zero, startRadius: 0,
-                                       endCenter: .zero, endRadius: mode == .fireflies ? 2.4 : 1.35, options: [])
-        }
         if mode == .fireflies {
-            context.setFillColor(DrawingColor(calibratedRed: 0.98, green: 1, blue: 0.62, alpha: 0.95).cgColor)
+            context.setFillColor(Self.fireflyColor)
             context.fillEllipse(in: CGRect(x: -0.36, y: -0.36, width: 0.72, height: 0.72))
         } else {
-            context.setFillColor((silver ? DrawingColor(calibratedRed: 0.86, green: 0.94, blue: 1, alpha: 1)
-                                 : DrawingColor(calibratedRed: 1, green: 0.85, blue: 0.42, alpha: 1)).cgColor)
-            context.addPath(Self.starPath)
-            context.fillPath()
-            context.setStrokeColor((silver ? DrawingColor(calibratedRed: 0.42, green: 0.55, blue: 0.70, alpha: 0.65)
-                                   : DrawingColor(calibratedRed: 0.65, green: 0.43, blue: 0.12, alpha: 0.55)).cgColor)
+            context.setFillColor(silver ? Self.silver : Self.gold)
+            context.setStrokeColor(silver ? Self.silverEdge : Self.goldEdge)
             context.setLineWidth(0.07)
             context.addPath(Self.starPath)
-            context.strokePath()
+            context.drawPath(using: .fillStroke)
         }
     }
 
+    private static let fireflyColor = DrawingColor(calibratedRed: 0.98, green: 1, blue: 0.62, alpha: 0.95).cgColor
+    private static let silver = DrawingColor(calibratedRed: 0.86, green: 0.94, blue: 1, alpha: 1).cgColor
+    private static let gold = DrawingColor(calibratedRed: 1, green: 0.85, blue: 0.42, alpha: 1).cgColor
+    private static let silverEdge = DrawingColor(calibratedRed: 0.42, green: 0.55, blue: 0.70, alpha: 0.65).cgColor
+    private static let goldEdge = DrawingColor(calibratedRed: 0.65, green: 0.43, blue: 0.12, alpha: 0.55).cgColor
     private static let warmGlow = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [
         DrawingColor(calibratedRed: 0.95, green: 1, blue: 0.40, alpha: 0.55).cgColor,
         DrawingColor(calibratedRed: 0.95, green: 0.88, blue: 0.25, alpha: 0).cgColor
@@ -331,15 +437,16 @@ class WeatherView: WeatherPlatformView {
         context.translateBy(x: x, y: y)
         context.rotate(by: rotation)
         context.scaleBy(x: size * horizontalScale, y: size)
+        context.setAlpha(opacity)
         if mode == .confetti {
-            context.setFillColor(Self.confettiColors[abs(variant % Self.confettiColors.count)].withAlphaComponent(opacity).cgColor)
+            context.setFillColor(Self.confettiColors[abs(variant % Self.confettiColors.count)])
             context.addPath(Self.confettiPaths[abs(variant % Self.confettiPaths.count)])
             context.fillPath()
         } else if mode == .autumn {
-            context.setFillColor(Self.autumnColors[abs(variant % Self.autumnColors.count)].withAlphaComponent(opacity).cgColor)
+            context.setFillColor(Self.autumnColors[abs(variant % Self.autumnColors.count)])
             context.addPath(variant % 3 == 2 ? Self.maplePath : Self.leafPath)
             context.fillPath()
-            context.setStrokeColor(DrawingColor(calibratedRed: 0.36, green: 0.17, blue: 0.07, alpha: opacity * 0.52).cgColor)
+            context.setStrokeColor(Self.veinColor)
             context.setLineWidth(0.045)
             context.move(to: CGPoint(x: 0, y: -0.42))
             context.addLine(to: CGPoint(x: 0.025, y: 0.68))
@@ -349,7 +456,7 @@ class WeatherView: WeatherPlatformView {
             context.addLine(to: CGPoint(x: -0.22, y: -0.03))
             context.strokePath()
         } else {
-            context.setFillColor(Self.petalColors[abs(variant % Self.petalColors.count)].withAlphaComponent(opacity).cgColor)
+            context.setFillColor(Self.petalColors[abs(variant % Self.petalColors.count)])
             context.addPath(Self.petalPath)
             context.fillPath()
         }
@@ -363,12 +470,10 @@ class WeatherView: WeatherPlatformView {
         context.scaleBy(x: size, y: size)
         context.setAlpha(opacity)
         context.setFillColor(Self.bubbleFilm)
-        context.addPath(Self.bubbleOutline)
-        context.fillPath()
         context.setLineWidth(max(0.75 / size, 0.045))
         context.setStrokeColor(Self.bubbleRim)
         context.addPath(Self.bubbleOutline)
-        context.strokePath()
+        context.drawPath(using: .fillStroke)
         context.setStrokeColor(Self.bubbleCyan)
         context.addPath(Self.bubbleCyanArc)
         context.strokePath()
@@ -411,7 +516,7 @@ class WeatherView: WeatherPlatformView {
         DrawingColor(calibratedRed: 0.37, green: 0.65, blue: 1, alpha: 1),
         DrawingColor(calibratedRed: 0.72, green: 0.52, blue: 0.98, alpha: 1),
         DrawingColor(calibratedRed: 1, green: 0.58, blue: 0.8, alpha: 1)
-    ]
+    ].map(\.cgColor)
     private static let confettiPaths = [
         CGPath(rect: CGRect(x: -0.36, y: -0.25, width: 0.72, height: 0.5), transform: nil),
         CGPath(rect: CGRect(x: -0.17, y: -0.48, width: 0.34, height: 0.96), transform: nil),
@@ -421,12 +526,12 @@ class WeatherView: WeatherPlatformView {
         DrawingColor(calibratedRed: 0.91, green: 0.37, blue: 0.12, alpha: 1),
         DrawingColor(calibratedRed: 0.98, green: 0.65, blue: 0.19, alpha: 1),
         DrawingColor(calibratedRed: 0.74, green: 0.20, blue: 0.14, alpha: 1)
-    ]
+    ].map(\.cgColor)
     private static let petalColors = [
         DrawingColor(calibratedRed: 1, green: 0.77, blue: 0.86, alpha: 1),
         DrawingColor(calibratedRed: 1, green: 0.88, blue: 0.92, alpha: 1),
         DrawingColor(calibratedRed: 0.98, green: 0.60, blue: 0.75, alpha: 1)
-    ]
+    ].map(\.cgColor)
     private static let leafPath: CGPath = {
         let shape = CGMutablePath()
         shape.move(to: CGPoint(x: 0, y: -0.65))
