@@ -32,6 +32,16 @@ Before a meeting, choose **General → Hide for 30 Minutes**. To end the break e
 
 Window Weather sends your search term, the language for search results, and the chosen city’s coordinates to [Open-Meteo](https://open-meteo.com/). The app translates weather data into visual effects under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It does not request your Mac’s location or screen recording permission. [Read how your data is handled](docs/PRIVACY.en.md).
 
+## Try the 1.4.0 development build
+
+The [build 28 plan](docs/releases/1.4.0/PLAN.md) covers the development branch. The public download above is still 1.2.0.
+
+- **Effects** offers three contrast levels and **Save scene…**. A scene stores effect, intensity, wind, accumulation, reactions, and snowman visibility and styling. Apply, rename or delete it in **Favorite scenes**. With Live Weather enabled, the whole scene overrides automatic settings for 30 minutes.
+- **Displays** lets you scale intensity and allow the snowman per display. At 60% intensity and a 50% display scale, the result is 30%.
+- **Live Weather** can follow precipitation, wind speed and direction independently. Choose dry day and night effects or let the selected city’s season decide. Showing the city and current conditions in the menu is optional.
+- In **General**, choose a timeout of 15, 30, 60 or 120 minutes, until local midnight or until you resume. Choose normal, half intensity at 20 fps, still or paused effects on battery. Plugging in preserves manual pauses.
+- Under **Global Shortcuts**, choose **Customize…** to assign keys for showing and hiding effects, cycling both ways, clearing accumulation, opening settings or using the first three scenes in saved order. If you hide the Dock icon, open the app again in Finder or Spotlight to reach settings.
+
 ## Build from source
 
 Use Xcode 27.3 and XcodeGen. The first build downloads the pinned Sparkle dependency. From the project root, run

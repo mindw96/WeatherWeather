@@ -98,6 +98,7 @@ struct ScenePicker: View {
             } label: {
                 Label("Favorite scenes", systemImage: "star")
             }.disabled(preferences.presets.isEmpty)
+            Spacer()
             Button("Save scene…") { editing = nil; name = ""; naming = true }
         }
         .alert(editing == nil ? String(localized: "Save scene") : String(localized: "Rename"),

@@ -18,14 +18,14 @@ final class WeatherActions {
     }
 
     var status: WeatherStatus {
-        WeatherStatus(mode: preferences.mode.choice, paused: preferences.paused, pauseUntil: preferences.pauseUntil,
+        WeatherStatus(mode: preferences.scene.mode.choice, paused: preferences.paused, pauseUntil: preferences.pauseUntil,
                       manualUntil: weather.manualUntil,
                       automatic: preferences.liveWeatherEnabled && preferences.weatherCity?.isValid == true)
     }
 
     var countdown: WeatherCountdown? {
         WeatherCountdown(paused: preferences.paused, pauseUntil: preferences.pauseUntil,
-                         manualUntil: weather.manualUntil, mode: preferences.mode, now: Date())
+                         manualUntil: weather.manualUntil, mode: preferences.scene.mode, now: Date())
     }
 
     func start() {
@@ -58,7 +58,6 @@ final class WeatherActions {
         guard preset.scene.valid else { return }
         if status.automatic {
             preferences.temporaryScene = preset.scene
-            preferences.mode = preset.scene.mode
             weather.manuallySelected(preset.scene.mode)
         } else {
             preferences.scene = preset.scene

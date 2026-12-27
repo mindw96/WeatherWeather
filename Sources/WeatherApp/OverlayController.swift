@@ -74,8 +74,11 @@ final class OverlayController {
         reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || preferences.activeBatteryBehavior == .still
         if reduceMotion { clearVersionAtRequest = preferences.clearVersion }
         rebuildDisplays()
-        // Read all settings after @Published has committed the new values.
-        Publishers.CombineLatest4(preferences.$mode, preferences.$intensity, preferences.$accumulation, preferences.$displayScales)
+        // Transition immediately, so a clear or pause in the same turn targets the new mode.
+        preferences.$mode.dropFirst().sink { [weak self] mode in
+            self?.applyEffects(mode: mode)
+        }.store(in: &subscriptions)
+        Publishers.CombineLatest3(preferences.$intensity, preferences.$accumulation, preferences.$displayScales)
             .combineLatest(preferences.$wind, preferences.$windStrength, preferences.$movementReactionEnabled)
             .combineLatest(preferences.$adjustments, preferences.$temporaryScene)
             .receive(on: RunLoop.main)
@@ -154,22 +157,24 @@ final class OverlayController {
         setRunning(!preferences.paused)
     }
 
-    private func applyEffects() {
+    private func applyEffects(mode: WeatherMode? = nil) {
+        let scene = preferences.scene
+        let target = mode ?? scene.mode
         for display in displays {
             let view = display.view
             let simulation = view.simulation
             let intensity = preferences.displayIntensity(for: display.id)
-            if reduceMotion, simulation.mode != preferences.mode || simulation.intensity != intensity
-                || simulation.accumulationEnabled != preferences.scene.accumulation || simulation.wind != preferences.scene.effectiveWind {
+            if reduceMotion, simulation.mode != target || simulation.intensity != intensity
+                || simulation.accumulationEnabled != scene.accumulation || simulation.wind != scene.effectiveWind {
                 clearVersionAtRequest = preferences.clearVersion
             }
             let animate = display.panel.isVisible && !reduceMotion
-            view.transition(to: preferences.mode, animated: animate)
+            view.transition(to: target, animated: animate)
             simulation.intensity = intensity
-            simulation.setWind(preferences.scene.effectiveWind, animated: animate)
-            simulation.movementReactionEnabled = preferences.scene.movementReactionEnabled && !reduceMotion
-            if !preferences.scene.accumulation && simulation.accumulationEnabled { view.finishTransition() }
-            simulation.accumulationEnabled = preferences.scene.accumulation
+            simulation.setWind(scene.effectiveWind, animated: animate)
+            simulation.movementReactionEnabled = scene.movementReactionEnabled && !reduceMotion
+            if !scene.accumulation && simulation.accumulationEnabled { view.finishTransition() }
+            simulation.accumulationEnabled = scene.accumulation
             if clearVersionAtRequest == nil { view.needsDisplay = true }
         }
     }
@@ -186,7 +191,7 @@ final class OverlayController {
             }
             let panel = WeatherPanel(screen: screen)
             let view = WeatherView(frame: NSRect(origin: .zero, size: screen.frame.size), seed: UInt64(index + 2026))
-            view.simulation.mode = preferences.mode
+            view.simulation.mode = preferences.scene.mode
             view.simulation.intensity = preferences.displayIntensity(for: id)
             view.effectContrast = preferences.effectContrast
             view.simulation.wind = preferences.scene.effectiveWind
@@ -265,7 +270,7 @@ final class OverlayController {
         let show = preferences.activeBatteryBehavior != .pause && suspension.shouldRun(requested: running ?? !preferences.paused)
         for display in displays {
             display.snowman.update(running: show && preferences.allowsSnowman(on: display.id),
-                                   mode: preferences.mode, enabled: preferences.scene.showSnowman,
+                                   mode: preferences.scene.mode, enabled: preferences.scene.showSnowman,
                                    hiddenWindow: display.view.hiddenFocusedWindow,
                                    appearance: preferences.scene.snowmanAppearance, hiddenWindows: display.view.hiddenWindows,
                                    windowGeometry: display.view.windowGeometry)

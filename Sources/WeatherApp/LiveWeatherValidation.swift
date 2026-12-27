@@ -414,9 +414,12 @@ enum LiveWeatherValidation {
             resumed.apply(preset)
             relaunched.weatherCity = nextCity
             checks["cityChangeCancelsScene"] = relaunched.temporaryScene == nil && resumed.weather.manualUntil == nil
+            let previous = relaunched.scene
             resumed.apply(preset)
+            checks["temporaryModeMatchesSystemControls"] = resumed.status.mode == preset.scene.mode.choice
             relaunched.liveWeatherEnabled = false
-            checks["disableCancelsTemporaryScene"] = relaunched.temporaryScene == nil && relaunched.scene.intensity == 0.45
+            checks["disableCancelsTemporaryScene"] = relaunched.temporaryScene == nil && relaunched.scene == previous
+                && Preferences(defaults: defaults).scene == previous
             resumed.apply(preset)
             relaunched.presets.removeAll()
             let saved = Preferences(defaults: defaults)

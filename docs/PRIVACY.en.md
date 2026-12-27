@@ -1,6 +1,6 @@
 # Window Weather privacy policy
 
-This policy covers Window Weather (쌓임쌓임) for macOS, including the Mac App Store and GitHub editions. Updated December 25, 2026.
+This policy covers Window Weather (쌓임쌓임) for macOS, including the Mac App Store and GitHub editions. Updated December 27, 2026.
 
 Window Weather works without an account. The developer operates no sign-in service, advertising network, usage analytics, or tracking service for the app. You can choose effects offline. The optional weather service and the GitHub edition’s update checks use an internet connection.
 
@@ -8,9 +8,11 @@ Window Weather works without an account. The developer operates no sign-in servi
 
 **Windows and displays.** To position effects, the app processes window and display geometry, identifiers, window order and opacity, the active app, and process identifiers locally. It does not record your screen, collect window titles or document contents, or save a history of your windows.
 
-**Settings.** Your Mac stores the effect, intensity, wind settings, display choices, excluded apps, snowman appearance and position, startup preferences, shortcut choice, timer deadlines, and selected city. Exclusions use app names and bundle identifiers. If you choose an app file, Window Weather reads its name and identifier. Display settings may use hardware identifiers to recognize a reconnected display. macOS manages the optional login item.
+**Settings.** Your Mac stores the effect, intensity, wind settings, scene names and settings, battery behavior, display choices and scales, excluded apps, snowman appearance and position, startup preferences, shortcut choice, timer deadlines, and selected city. Exclusions use app names and bundle identifiers. If you choose an app file, Window Weather reads its name and identifier. Display settings may use hardware identifiers to recognize a reconnected display. macOS manages the optional login item.
 
 **Input.** To move the snowman, the app uses the current pointer position and saves the snowman’s relative position for each display. It does not log pointer movements or general keyboard input. If you enable a global shortcut, it registers only the combination you choose.
+
+In 1.4.0, an optional menu summary can reveal your chosen city and temperature to someone looking at your menu. It is off by default.
 
 Window Weather does not send window details, excluded apps, display identifiers, pointer movements, or keyboard shortcut events to the developer or the weather provider.
 

@@ -44,7 +44,18 @@ enum Validation {
                 try? await Task.sleep(for: .milliseconds(400))
                 let name = pane == .effects ? "settings" : "settings-\(pane)"
                 renderSettings(window: window, to: directory, filename: "\(name)\(suffix)-preview.png")
+                if pane == .weather && appearance == .aqua {
+                    preferences.liveWeatherEnabled = true
+                    preferences.weatherOptions.useDayNight = true
+                    try? await Task.sleep(for: .milliseconds(300))
+                    renderSettings(window: window, to: directory, filename: "settings-weather-options-preview.png")
+                    preferences.liveWeatherEnabled = false
+                }
                 if pane == .effects && appearance == .darkAqua {
+                    preferences.effectContrast = .high
+                    try? await Task.sleep(for: .milliseconds(220))
+                    renderSettings(window: window, to: directory, filename: "settings-contrast-preview.png")
+                    preferences.effectContrast = .standard
                     preferences.showEffectsOnFocusedWindow = false
                     try? await Task.sleep(for: .milliseconds(120))
                     renderSettings(window: window, to: directory, filename: "settings-focus-hidden-preview.png")
@@ -354,7 +365,7 @@ enum Validation {
                                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
                                                 checks["returningToEffectsRestoresPreview"] = previewIsReady()
                                                 controller.close()
-                                                completion(checks)
+                                                finishControllerChecks(previous: checks, completion: completion)
                                             }
                                         }
                                     }
@@ -365,6 +376,61 @@ enum Validation {
                 }
             }
         }
+    }
+
+    @MainActor private static func finishControllerChecks(previous: [String: Bool],
+                                                          completion: @escaping ([String: Bool]) -> Void) {
+        guard let delegate = NSApp.delegate as? AppDelegate else {
+            completion(previous.merging(["appDelegateAvailable": false]) { _, result in result })
+            return
+        }
+        Task {
+            let additional = await checkQuickControls(delegate)
+            completion(previous.merging(additional) { _, result in result })
+        }
+    }
+
+    @MainActor private static func checkQuickControls(_ delegate: AppDelegate) async -> [String: Bool] {
+        let prefs = delegate.preferences
+        var checks: [String: Bool] = [:]
+        let initial = prefs.scene
+        prefs.hideDockIcon = true
+        try? await Task.sleep(for: .milliseconds(400))
+        let reopened = delegate.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
+        checks["hiddenDockReopenFindsSettings"] = reopened && NSApp.activationPolicy() == .accessory
+            && delegate.settingsWindow?.isVisible == true && delegate.statusItem?.isVisible == true
+        delegate.settingsWindow?.close()
+        delegate.performShortcut(.settings)
+        checks["shortcutReopensSettings"] = delegate.settingsWindow?.isVisible == true
+        delegate.settingsWindow?.close()
+        prefs.hideDockIcon = false
+        prefs.mode = .snow
+        prefs.saveScene(named: "One")
+        delegate.performShortcut(.previous)
+        checks["previousWrapsToLastEffect"] = prefs.mode == WeatherMode.allCases.last
+        prefs.saveScene(named: "Two")
+        delegate.performShortcut(.next)
+        checks["nextWrapsToFirstEffect"] = prefs.mode == .snow
+        delegate.performShortcut(.favorite2)
+        checks["favoriteShortcutAppliesScene"] = prefs.mode == WeatherMode.allCases.last
+        if let menu = delegate.statusItem?.menu {
+            delegate.menuNeedsUpdate(menu)
+            delegate.menuNeedsUpdate(menu)
+            let items = menu.items.compactMap { $0.submenu }.flatMap { $0.items }
+            let saved = items.filter { $0.action == #selector(AppDelegate.selectScene(_:)) }
+            if let first = saved.first { delegate.selectScene(first) }
+            checks["menuScenesAreCurrentAndUnique"] = saved.count == 2 && prefs.mode == .snow
+            if let item = items.first(where: { $0.action == #selector(AppDelegate.hideEffects(_:)) && $0.tag == 120 }) {
+                delegate.hideEffects(item)
+                checks["menuCanPauseForTwoHours"] = prefs.paused && abs((prefs.pauseUntil?.timeIntervalSinceNow ?? 0) - 7200) < 5
+                prefs.paused = false
+            }
+        }
+        prefs.presets.removeAll()
+        prefs.scene = initial
+        try? await Task.sleep(for: .milliseconds(350))
+        checks["dockReturnsOnDemand"] = NSApp.activationPolicy() == .regular
+        return checks
     }
 
     private static func checkFocusedWindowOption(fixture: NSWindow, delegate: AppDelegate,

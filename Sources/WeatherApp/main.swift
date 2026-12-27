@@ -84,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
         if let index = CommandLine.arguments.firstIndex(of: "--render-previews"), CommandLine.arguments.count > index + 1 {
+            actions.start()
             Validation.renderPreviews(to: CommandLine.arguments[index + 1])
             preferences.detectedWindows = WindowTracker.windows().count
             showSettings()
@@ -95,17 +96,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             return
         }
-        // Keep a Dock entry so settings remain reachable when menu-bar space is limited.
-        NSApp.setActivationPolicy(.regular)
+        preferences.$hideDockIcon.removeDuplicates().sink { [weak self] hidden in
+            let reopen = self?.settingsWindow?.isVisible == true
+            if NSApp.setActivationPolicy(hidden ? .accessory : .regular), reopen {
+                DispatchQueue.main.async { self?.showSettings() }
+            }
+        }.store(in: &subscriptions)
         installApplicationMenu()
         overlays = OverlayController(preferences: preferences)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem?.isVisible = true
-        Publishers.CombineLatest(preferences.$mode, preferences.$paused)
-            .sink { [weak self] mode, paused in self?.refreshMenu(mode: mode, paused: paused) }
+        Publishers.CombineLatest3(preferences.$mode, preferences.$paused, preferences.$temporaryScene)
+            .sink { [weak self] mode, paused, scene in self?.refreshMenu(mode: scene?.mode ?? mode, paused: paused) }
             .store(in: &subscriptions)
         if validationSuiteName == nil {
-            shortcuts.onToggle = { [weak self] in self?.preferences.paused.toggle() }
+            shortcuts.onToggle = { [weak self] in self?.togglePause() }
+            shortcuts.onCommand = { [weak self] in self?.performShortcut($0) }
             shortcuts.apply(enabled: preferences.globalShortcutEnabled, shortcut: preferences.globalShortcut, to: preferences)
             actions.start()
             WeatherShortcuts.updateAppShortcutParameters()
@@ -116,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         } else if preferences.showSettingsOnLaunch {
             // Background App Intents must not bring the controller in front of the user's work.
             DispatchQueue.main.async { [weak self] in
-                guard let self, !self.invokedBySystem, NSApp.isActive else { return }
+                guard let self, !self.invokedBySystem, NSApp.isActive || self.preferences.hideDockIcon else { return }
                 self.showSettings()
             }
         }
@@ -210,6 +216,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @MainActor func selectMode(_ mode: WeatherMode) {
         _ = try? actions.perform(.choose(mode.choice))
     }
+    @MainActor func performShortcut(_ action: ShortcutAction) {
+        switch action {
+        case .toggle: togglePause()
+        case .clear: clear()
+        case .settings: showSettings()
+        case .next, .previous:
+            let modes = WeatherMode.allCases
+            guard let current = modes.firstIndex(of: preferences.scene.mode) else { return }
+            let step = action == .next ? 1 : -1
+            selectMode(modes[(current + step + modes.count) % modes.count])
+        case .favorite1, .favorite2, .favorite3:
+            let index = action == .favorite1 ? 0 : (action == .favorite2 ? 1 : 2)
+            guard preferences.presets.indices.contains(index) else { NSSound.beep(); return }
+            actions.apply(preferences.presets[index])
+        }
+    }
+
     @MainActor @objc func selectScene(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String,
               let preset = preferences.presets.first(where: { $0.id.uuidString == id }) else { return }

@@ -242,6 +242,10 @@ enum FeatureValidation {
         checks["nativeHotkeyReleasedForReuse"] = collision.registered
         collision.apply(enabled: false, shortcut: .s, to: otherSettings)
         hotkey.apply(enabled: false, shortcut: .p, to: settings)
+        GlobalShortcutService.validateBindings(checks: &checks)
+        checks["dockVisibleByDefault"] = !settings.hideDockIcon
+        settings.hideDockIcon = true
+        checks["dockChoicePersists"] = Preferences(defaults: defaults).hideDockIcon
         let report: [String: Any] = ["passed": checks.values.allSatisfy { $0 }, "checks": checks,
                                     "note": "Isolated preferences, timers, temporary native hotkey registration and app-local event delivery. Does not change login items or send physical keyboard input; no live weather requests."]
         do {

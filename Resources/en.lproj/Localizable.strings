@@ -176,3 +176,23 @@
 "Use a unique name of up to 48 characters." = "Use a unique name of up to 48 characters.";
 "Live Weather controls the dimmed sliders and direction." = "Live Weather controls the dimmed sliders and direction.";
 "This scene and changes to it last until Live Weather resumes." = "This scene and changes to it last until Live Weather resumes.";
+
+"Global Shortcuts" = "Global Shortcuts";
+"Customize…" = "Customize…";
+"Hide or Show Effects" = "Hide or Show Effects";
+"Next Effect" = "Next Effect";
+"Previous Effect" = "Previous Effect";
+"Favorite 1" = "Favorite 1";
+"Favorite 2" = "Favorite 2";
+"Favorite 3" = "Favorite 3";
+"Use at least two modifiers including Control or Option, plus a letter, number, symbol, arrow, or Space." = "Use at least two modifiers including Control or Option, plus a letter, number, symbol, arrow, or Space.";
+"Another action already uses this shortcut." = "Another action already uses this shortcut.";
+"Press keys…" = "Press keys…";
+"Record…" = "Record…";
+"Reset to ⌃⌥⌘P" = "Reset to ⌃⌥⌘P";
+"Remove shortcut for %@" = "Remove shortcut for %@";
+"Press Esc to cancel." = "Press Esc to cancel.";
+"Done" = "Done";
+
+"Hide Dock icon" = "Hide Dock icon";
+"Open Window Weather again in Finder or Spotlight to return to settings, even if the menu bar icon is hidden." = "Open Window Weather again in Finder or Spotlight to return to settings, even if the menu bar icon is hidden.";

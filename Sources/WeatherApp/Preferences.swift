@@ -34,6 +34,10 @@ final class Preferences: ObservableObject {
     @Published var hiddenSnowmanIDs: Set<String> {
         didSet { defaults.set(hiddenSnowmanIDs.sorted(), forKey: "hiddenSnowmanIDs") }
     }
+    @Published var hideDockIcon: Bool { didSet { defaults.set(hideDockIcon, forKey: "hideDockIcon") } }
+    @Published var shortcutBindings: [String: ShortcutBinding] {
+        didSet { if let data = try? JSONEncoder().encode(shortcutBindings) { defaults.set(data, forKey: "shortcutBindings") } }
+    }
     @Published var globalShortcutEnabled: Bool { didSet { defaults.set(globalShortcutEnabled, forKey: "globalShortcutEnabled") } }
     @Published var globalShortcut: GlobalShortcut { didSet { defaults.set(globalShortcut.rawValue, forKey: "globalShortcut") } }
     @Published var showSettingsOnLaunch: Bool { didSet { defaults.set(showSettingsOnLaunch, forKey: "showSettingsOnLaunch") } }
@@ -106,6 +110,10 @@ final class Preferences: ObservableObject {
         displayScales = (defaults.dictionary(forKey: "displayScales") as? [String: Double] ?? [:])
             .mapValues { Self.finite($0, range: 0...1, fallback: 1) }
         hiddenSnowmanIDs = Set(defaults.stringArray(forKey: "hiddenSnowmanIDs") ?? [])
+        hideDockIcon = defaults.bool(forKey: "hideDockIcon")
+        shortcutBindings = defaults.data(forKey: "shortcutBindings").flatMap {
+            try? JSONDecoder().decode([String: ShortcutBinding].self, from: $0)
+        }?.filter { ShortcutAction(rawValue: $0.key) != nil && $0.value.valid } ?? [:]
         globalShortcutEnabled = defaults.bool(forKey: "globalShortcutEnabled")
         globalShortcut = GlobalShortcut(rawValue: defaults.string(forKey: "globalShortcut") ?? "") ?? .p
         showSettingsOnLaunch = defaults.object(forKey: "showSettingsOnLaunch") as? Bool ?? true

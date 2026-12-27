@@ -49,7 +49,7 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: pane == .effects ? 12 : 16) {
                     switch pane {
                     case .effects:
                         preview
@@ -86,7 +86,7 @@ struct SettingsView: View {
 
     private var preview: some View {
         GeometryReader { proxy in
-            DemoView(mode: preferences.mode, contrast: preferences.effectContrast, battery: preferences.activeBatteryBehavior,
+            DemoView(mode: preferences.scene.mode, contrast: preferences.effectContrast, battery: preferences.activeBatteryBehavior,
                      size: proxy.size, intensity: preferences.scene.intensity,
                      wind: preferences.scene.effectiveWind, accumulation: preferences.scene.accumulation,
                      showEffectsOnFocusedWindow: preferences.showEffectsOnFocusedWindow,
@@ -94,11 +94,11 @@ struct SettingsView: View {
                      movementReactionEnabled: preferences.scene.movementReactionEnabled,
                      paused: preferences.paused, clearVersion: preferences.clearVersion)
         }
-        .frame(height: 152)
+        .frame(height: 140)
         .overlay(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Preview").font(.caption).foregroundStyle(.white.opacity(0.86))
-                Text(preferences.mode.title).font(.title2.weight(.semibold)).foregroundStyle(.white)
+                Text(preferences.scene.mode.title).font(.title2.weight(.semibold)).foregroundStyle(.white)
             }
             .shadow(color: .black.opacity(0.8), radius: 2)
             .padding(14)
@@ -106,13 +106,13 @@ struct SettingsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Preview")
-        .accessibilityValue(preferences.mode.title)
+        .accessibilityValue(preferences.scene.mode.title)
     }
 
     private var effectGrid: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
             ForEach(WeatherMode.allCases, id: \.self) { mode in
-                let selected = preferences.mode == mode
+                let selected = preferences.scene.mode == mode
                 Button { selectMode(mode) } label: {
                     VStack(spacing: 5) {
                         Image(systemName: mode.symbol)
@@ -143,7 +143,7 @@ struct SettingsView: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: preferences.mode)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: preferences.scene.mode)
     }
 
     private var windSettings: some View {
@@ -199,15 +199,15 @@ struct SettingsView: View {
         GroupBox {
             VStack(alignment: .leading, spacing: 11) {
                 Toggle(isOn: $preferences.scene.accumulation) {
-                    Text(preferences.mode.accumulationLabel).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(preferences.scene.mode.accumulationLabel).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if [.snow, .autumn, .cherryBlossom].contains(preferences.mode) {
+                if [.snow, .autumn, .cherryBlossom].contains(preferences.scene.mode) {
                     Divider()
                     switchRow("React to window movement and wind", isOn: $preferences.scene.movementReactionEnabled)
                         .disabled(!preferences.scene.accumulation)
                         .help("Moving a window shakes snow loose. Strong winds lift leaves and petals back into the air.")
                 }
-                if preferences.mode == .snow {
+                if preferences.scene.mode == .snow {
                     Divider()
                     switchRow("Show Snowman", isOn: $preferences.scene.showSnowman)
                         .help("Show a snowman when Snow is selected. You can drag it to a new position.")
@@ -421,16 +421,7 @@ struct SettingsView: View {
     private var desktopSettings: some View {
         GroupBox("Quick Controls & Startup") {
             VStack(alignment: .leading, spacing: 12) {
-                switchRow("Use a keyboard shortcut to hide or show effects", isOn: Binding(
-                    get: { preferences.globalShortcutEnabled },
-                    set: { shortcuts.apply(enabled: $0, shortcut: preferences.globalShortcut, to: preferences) }))
-
-                Picker("Keyboard Shortcut", selection: Binding(
-                    get: { preferences.globalShortcut },
-                    set: { shortcuts.apply(enabled: preferences.globalShortcutEnabled, shortcut: $0, to: preferences) })) {
-                    ForEach(GlobalShortcut.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                if let error = shortcuts.error { Text(error).font(.caption).foregroundStyle(.orange) }
+                ShortcutSettingsView(preferences: preferences, shortcuts: shortcuts)
                 HStack {
                     pauseMenu
                     if preferences.paused {
@@ -453,7 +444,8 @@ struct SettingsView: View {
                     if login.setEnabled(enabled), enabled { preferences.showSettingsOnLaunch = false }
                 }))
                 switchRow("Show settings at launch", isOn: $preferences.showSettingsOnLaunch)
-                Text("When you enable Open at login, settings stay closed at launch. Reopen them from the Dock or menu bar.")
+                switchRow("Hide Dock icon", isOn: $preferences.hideDockIcon)
+                Text("Open Window Weather again in Finder or Spotlight to return to settings, even if the menu bar icon is hidden.")
                     .font(.caption).foregroundStyle(.secondary)
                 if login.needsApproval { Button("Allow in System Settings", action: login.openSettings) }
                 if let error = login.error { Text(error).font(.caption).foregroundStyle(.orange) }

@@ -178,6 +178,7 @@ final class LiveWeatherService: ObservableObject {
     private func clearManualOverride() {
         manualTimer?.invalidate()
         manualTimer = nil
+        lastAppliedMode = nil
         manualUntil = nil
         defaults?.removeObject(forKey: "manualWeatherOverride")
     }

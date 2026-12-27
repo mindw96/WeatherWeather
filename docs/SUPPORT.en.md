@@ -8,6 +8,8 @@ Window Weather runs on macOS 14 or later. No account is required to use the app.
 
 Click the Dock icon or choose **Settings…** from the menu bar. With Window Weather active, press **⌘,** to open settings or **⌘Q** to quit. Closing settings leaves the effect running.
 
+In 1.4.0, open the app again in Finder or Spotlight if you hide the Dock icon. Choose **General → Hide effects** to select a duration. If effects stay hidden after you resume, check **On battery** in General and **Intensity scale** in Displays.
+
 In version 1.2.0, **Pause** and **Resume** are at the bottom of every settings tab. The eraser clears what has settled. Choose **General → Hide for 30 Minutes** for a temporary break and **Show Now** to end it early.
 
 In **General**, set a keyboard shortcut to hide and restore effects while you work in another app. If a new combination is unavailable, your previous shortcut keeps working. If setup fails the first time, pick another combination and turn the switch back on.

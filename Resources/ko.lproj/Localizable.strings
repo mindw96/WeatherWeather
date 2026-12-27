@@ -47,7 +47,7 @@
 "Hide for 30 Minutes" = "30분 동안 숨기기";
 "Show Now" = "지금 다시 표시";
 "Show time remaining in Live Activities" = "실시간 현황에 남은 시간 표시";
-"See when effects will return or Live Weather will resume. You can also add Window Weather to Control Center." = "30분 숨기기와 직접 고른 효과의 남은 시간을 표시합니다. 제어 센터에서도 쌓임쌓임 버튼을 추가할 수 있어요.";
+"See when effects will return or Live Weather will resume. You can also add Window Weather to Control Center." = "효과가 다시 나타나거나 실제 날씨 연동이 재개될 때까지 남은 시간을 표시합니다. 제어 센터에서도 쌓임쌓임 버튼을 추가할 수 있어요.";
 "Search for “Window Weather” in Shortcuts to change, hide, or show effects." = "단축어 앱에서 ‘쌓임쌓임’을 검색해 효과와 일시 정지를 제어하세요.";
 "Open at login" = "Mac 로그인 시 자동 실행";
 "Show settings at launch" = "시작할 때 설정창 열기";
@@ -176,3 +176,23 @@
 "Use a unique name of up to 48 characters." = "다른 장면과 겹치지 않는 이름을 48자 이내로 입력하세요.";
 "Live Weather controls the dimmed sliders and direction." = "흐리게 표시된 항목은 실제 날씨에 맞춰 자동으로 조절됩니다.";
 "This scene and changes to it last until Live Weather resumes." = "실제 날씨 연동이 재개될 때까지 이 장면과 변경 사항이 적용됩니다.";
+
+"Global Shortcuts" = "전역 단축키";
+"Customize…" = "사용자화…";
+"Hide or Show Effects" = "효과 숨기기 또는 표시";
+"Next Effect" = "다음 효과";
+"Previous Effect" = "이전 효과";
+"Favorite 1" = "즐겨찾기 1";
+"Favorite 2" = "즐겨찾기 2";
+"Favorite 3" = "즐겨찾기 3";
+"Use at least two modifiers including Control or Option, plus a letter, number, symbol, arrow, or Space." = "Control 또는 Option을 포함해 보조 키를 두 개 이상 누른 채 문자, 숫자, 기호, 방향키 또는 스페이스 바를 누르세요.";
+"Another action already uses this shortcut." = "다른 동작에 이미 지정된 단축키입니다.";
+"Press keys…" = "키를 누르세요…";
+"Record…" = "기록…";
+"Reset to ⌃⌥⌘P" = "⌃⌥⌘P로 재설정";
+"Remove shortcut for %@" = "%@ 단축키 제거";
+"Press Esc to cancel." = "Esc를 누르면 취소합니다.";
+"Done" = "완료";
+
+"Hide Dock icon" = "Dock 아이콘 숨기기";
+"Open Window Weather again in Finder or Spotlight to return to settings, even if the menu bar icon is hidden." = "메뉴 막대 아이콘이 보이지 않으면 Finder나 Spotlight에서 쌓임쌓임을 다시 열어 설정으로 돌아오세요.";
