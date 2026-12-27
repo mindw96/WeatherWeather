@@ -195,9 +195,13 @@ enum Validation {
                     checks["animationProducedParticles"] = overlays.displays.contains { !$0.view.simulation.particles.isEmpty }
                     checkDisplayTransfer(fixture: fixture, overlays: overlays) { transferred in
                         if let transferred { checks["accumulationFollowsWindowBetweenDisplays"] = transferred }
+                        // Fireflies drift about 480 pt in 30 simulated seconds. A centered portrait window can be out of reach.
+                        if let screen = fixture.screen {
+                            fixture.setFrameTopLeftPoint(NSPoint(x: fixture.frame.minX, y: screen.visibleFrame.maxY - 120))
+                        }
                         checkFocusedWindowOption(fixture: fixture, delegate: delegate) { focusChecks in
                         checks.merge(focusChecks) { _, new in new }
-                        checks.merge(checkDecorativeModes(delegate: delegate)) { _, new in new }
+                        checks.merge(checkDecorativeModes(delegate: delegate, fixtureID: id)) { _, new in new }
                         checkFullScreenOption(fixture: fixture, delegate: delegate) { fullScreenChecks in
                         checks.merge(fullScreenChecks) { _, new in new }
                         checkNativeFullScreen(fixture: fixture, delegate: delegate) { nativeChecks in
@@ -543,7 +547,7 @@ enum Validation {
         window.toggleFullScreen(nil)
     }
 
-    private static func checkDecorativeModes(delegate: AppDelegate) -> [String: Bool] {
+    private static func checkDecorativeModes(delegate: AppDelegate, fixtureID: UInt32) -> [String: Bool] {
         guard let overlays = delegate.overlays else { return ["decorativeModesAvailable": false] }
         let previous = delegate.preferences.mode
         var checks: [String: Bool] = [:]
@@ -551,6 +555,7 @@ enum Validation {
             delegate.preferences.mode = mode
             var observedFallingAndSettled = false
             var peakSettledCount = 0
+            var restedOnFixture = false
             for display in overlays.displays {
                 for _ in 0..<300 {
                     let simulation = display.view.simulation
@@ -559,10 +564,14 @@ enum Validation {
                     // Fireflies can leave an edge before the final sample.
                     if simulation.mode == mode && !simulation.particles.isEmpty && !simulation.settledParticles.isEmpty {
                         observedFallingAndSettled = true
+                        if mode == .fireflies && !restedOnFixture {
+                            restedOnFixture = simulation.settledParticles.contains { $0.surfaceID == fixtureID }
+                        }
                     }
                 }
             }
             checks["\(mode.rawValue)FallsAndSettles"] = observedFallingAndSettled
+            if mode == .fireflies { checks["firefliesRestOnTestWindow"] = restedOnFixture }
             smokeDiagnostics["\(mode.rawValue)Settling"] = ["peakCount": peakSettledCount,
                 "finalCount": overlays.displays.reduce(0) { $0 + $1.view.simulation.settledParticles.count }]
             overlays.clear()
