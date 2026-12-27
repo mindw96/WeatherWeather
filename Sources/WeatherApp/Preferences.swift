@@ -24,6 +24,16 @@ final class Preferences: ObservableObject {
         didSet { if let data = try? JSONEncoder().encode(snowmanAppearance) { defaults.set(data, forKey: "snowmanAppearance") } }
     }
 #if os(macOS)
+    @Published var effectContrast: EffectContrast { didSet { defaults.set(effectContrast.rawValue, forKey: "effectContrast") } }
+    @Published var batteryBehavior: BatteryBehavior { didSet { defaults.set(batteryBehavior.rawValue, forKey: "batteryBehavior") } }
+    @Published var onBattery = false
+    var activeBatteryBehavior: BatteryBehavior { onBattery ? batteryBehavior : .unchanged }
+    @Published private(set) var displayScales: [String: Double] {
+        didSet { defaults.set(displayScales, forKey: "displayScales") }
+    }
+    @Published var hiddenSnowmanIDs: Set<String> {
+        didSet { defaults.set(hiddenSnowmanIDs.sorted(), forKey: "hiddenSnowmanIDs") }
+    }
     @Published var globalShortcutEnabled: Bool { didSet { defaults.set(globalShortcutEnabled, forKey: "globalShortcutEnabled") } }
     @Published var globalShortcut: GlobalShortcut { didSet { defaults.set(globalShortcut.rawValue, forKey: "globalShortcut") } }
     @Published var showSettingsOnLaunch: Bool { didSet { defaults.set(showSettingsOnLaunch, forKey: "showSettingsOnLaunch") } }
@@ -44,7 +54,14 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(disabledDisplayIDs.sorted(), forKey: "disabledDisplayIDs") }
     }
     @Published var paused = false {
-        didSet { if !paused { pauseTimer?.invalidate(); pauseTimer = nil; pauseUntil = nil } }
+        didSet {
+            if !paused {
+                pauseTimer?.invalidate()
+                pauseTimer = nil
+                pauseUntil = nil
+                defaults.removeObject(forKey: "pauseIndefinitely")
+            }
+        }
     }
     @Published private(set) var pauseUntil: Date? {
         didSet { defaults.set(pauseUntil, forKey: "pauseUntil") }
@@ -70,6 +87,11 @@ final class Preferences: ObservableObject {
         excludedApplications = defaults.dictionary(forKey: "excludedApplications") as? [String: String] ?? [:]
         snowmanAppearance = defaults.data(forKey: "snowmanAppearance").flatMap { try? JSONDecoder().decode(SnowmanAppearance.self, from: $0) } ?? .init()
 #if os(macOS)
+        effectContrast = EffectContrast(rawValue: defaults.string(forKey: "effectContrast") ?? "") ?? .standard
+        batteryBehavior = BatteryBehavior(rawValue: defaults.string(forKey: "batteryBehavior") ?? "") ?? .unchanged
+        displayScales = (defaults.dictionary(forKey: "displayScales") as? [String: Double] ?? [:])
+            .mapValues { Self.finite($0, range: 0...1, fallback: 1) }
+        hiddenSnowmanIDs = Set(defaults.stringArray(forKey: "hiddenSnowmanIDs") ?? [])
         globalShortcutEnabled = defaults.bool(forKey: "globalShortcutEnabled")
         globalShortcut = GlobalShortcut(rawValue: defaults.string(forKey: "globalShortcut") ?? "") ?? .p
         showSettingsOnLaunch = defaults.object(forKey: "showSettingsOnLaunch") as? Bool ?? true
@@ -99,6 +121,7 @@ final class Preferences: ObservableObject {
             schedulePauseEnd()
         } else {
             defaults.removeObject(forKey: "pauseUntil")
+            paused = defaults.bool(forKey: "pauseIndefinitely")
         }
     }
 
@@ -114,7 +137,17 @@ final class Preferences: ObservableObject {
 
     func pause(for seconds: TimeInterval) {
         guard seconds.isFinite, seconds > 0 else { return }
-        pauseUntil = Date().addingTimeInterval(seconds)
+        pause(until: Date().addingTimeInterval(seconds))
+    }
+
+    func pause(_ length: PauseLength) {
+        pause(until: length.deadline(from: Date()))
+    }
+
+    private func pause(until deadline: Date?) {
+        pauseTimer?.invalidate()
+        defaults.set(deadline == nil, forKey: "pauseIndefinitely")
+        pauseUntil = deadline
         paused = true
         schedulePauseEnd()
     }
@@ -129,6 +162,19 @@ final class Preferences: ObservableObject {
     }
 
     deinit { pauseTimer?.invalidate() }
+
+    func setDisplayScale(_ scale: Double, for id: String) {
+        guard !id.isEmpty, scale.isFinite else { return }
+        displayScales[id] = scale >= 1 ? nil : max(0, scale)
+    }
+
+    func displayIntensity(for id: String) -> Double {
+        intensity * (displayScales[id] ?? 1) * (activeBatteryBehavior == .economical ? 0.5 : 1)
+    }
+
+    func allowsSnowman(on id: String) -> Bool {
+        isDisplayEnabled(id) && !hiddenSnowmanIDs.contains(id)
+    }
 
     func isDisplayEnabled(_ id: String) -> Bool { !disabledDisplayIDs.contains(id) }
 

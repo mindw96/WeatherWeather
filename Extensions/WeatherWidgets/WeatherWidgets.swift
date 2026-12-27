@@ -90,7 +90,7 @@ private struct ActivityPresentation {
 
     @ViewBuilder var countdown: some View {
         if !context.isStale && state.start < state.end {
-            Text(timerInterval: state.start...state.end, countsDown: true, showsHours: false)
+            Text(timerInterval: state.start...state.end, countsDown: true, showsHours: state.end.timeIntervalSince(state.start) >= 3600)
                 .monospacedDigit()
                 .fontWeight(.semibold)
                 .lineLimit(1)

@@ -149,7 +149,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             item.image = NSImage(systemSymbolName: weather.symbol, accessibilityDescription: nil)
         }
         menu.addItem(withTitle: paused ? String(localized: "Resume") : String(localized: "Pause"), action: #selector(togglePause), keyEquivalent: "p")
-        menu.addItem(withTitle: String(localized: "Hide for 30 Minutes"), action: #selector(pauseForThirtyMinutes), keyEquivalent: "")
+        let hide = menu.addItem(withTitle: String(localized: "Hide effects"), action: nil, keyEquivalent: "")
+        let lengths = NSMenu()
+        for length in PauseLength.allCases {
+            let item = lengths.addItem(withTitle: length.title, action: #selector(hideEffects(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = length.rawValue
+        }
+        hide.submenu = lengths
         menu.addItem(withTitle: String(localized: "Clear Accumulation"), action: #selector(clear), keyEquivalent: "k")
         menu.addItem(.separator())
         menu.addItem(withTitle: String(localized: "Settings…"), action: #selector(showSettings), keyEquivalent: ",")
@@ -204,7 +211,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         _ = try? actions.perform(.choose(mode.choice))
     }
     @objc func togglePause() { preferences.paused.toggle() }
-    @MainActor @objc func pauseForThirtyMinutes() { _ = try? actions.perform(.hide) }
+    @objc func hideEffects(_ sender: NSMenuItem) {
+        if let length = PauseLength(rawValue: sender.tag) { preferences.pause(length) }
+    }
     @MainActor @objc func endCountdown(_ sender: NSMenuItem) {
         _ = try? actions.perform(preferences.paused ? .show : .automatic)
     }

@@ -58,7 +58,8 @@ final class OverlayController {
     private var sampling = WindowSampling()
     private var lastWindows: [WindowGeometry] = []
     private var lastSurfaceRefresh = 0.0
-    private var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    private var powerMonitor: PowerSourceMonitor?
+    private var reduceMotion = false
     private var clearVersionAtRequest: Int?
     private var subscriptions: Set<AnyCancellable> = []
     private var workspaceObservers: [NSObjectProtocol] = []
@@ -67,34 +68,22 @@ final class OverlayController {
 
     init(preferences: Preferences) {
         self.preferences = preferences
+        powerMonitor = PowerSourceMonitor { [weak preferences] value in
+            if preferences?.onBattery != value { preferences?.onBattery = value }
+        }
+        reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || preferences.activeBatteryBehavior == .still
         if reduceMotion { clearVersionAtRequest = preferences.clearVersion }
         rebuildDisplays()
-        Publishers.CombineLatest3(preferences.$mode, preferences.$intensity, preferences.$accumulation)
-            .sink { [weak self] mode, intensity, accumulation in
-                guard let self else { return }
-                self.displays.forEach {
-                    let simulation = $0.view.simulation
-                    if self.reduceMotion, simulation.mode != mode || simulation.intensity != intensity
-                        || simulation.accumulationEnabled != accumulation { self.clearVersionAtRequest = self.preferences.clearVersion }
-                    $0.view.transition(to: mode, animated: $0.panel.isVisible && !self.reduceMotion)
-                    simulation.intensity = intensity
-                    if !accumulation && simulation.accumulationEnabled { $0.view.finishTransition() }
-                    simulation.accumulationEnabled = accumulation
-                    if self.clearVersionAtRequest == nil { $0.view.needsDisplay = true }
-                }
-            }.store(in: &subscriptions)
-        Publishers.CombineLatest(preferences.$wind, preferences.$windStrength)
-            .sink { [weak self] direction, strength in
-                guard let self else { return }
-                self.displays.forEach {
-                    if self.reduceMotion, $0.view.simulation.wind != direction * strength { self.clearVersionAtRequest = self.preferences.clearVersion }
-                    $0.view.simulation.setWind(direction * strength, animated: $0.panel.isVisible && !self.reduceMotion)
-                }
-            }.store(in: &subscriptions)
-        preferences.$movementReactionEnabled.sink { [weak self] enabled in
-            guard let self else { return }
-            self.displays.forEach { $0.view.simulation.movementReactionEnabled = enabled && !self.reduceMotion }
+        // Read all settings after @Published has committed the new values.
+        Publishers.CombineLatest4(preferences.$mode, preferences.$intensity, preferences.$accumulation, preferences.$displayScales)
+            .combineLatest(preferences.$wind, preferences.$windStrength, preferences.$movementReactionEnabled)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.applyEffects() }.store(in: &subscriptions)
+        preferences.$effectContrast.sink { [weak self] contrast in
+            self?.displays.forEach { $0.view.effectContrast = contrast }
         }.store(in: &subscriptions)
+        preferences.$batteryBehavior.combineLatest(preferences.$onBattery).dropFirst()
+            .receive(on: RunLoop.main).sink { [weak self] _ in self?.refreshPower() }.store(in: &subscriptions)
         preferences.$snowmanAppearance.dropFirst().receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshSnowmen() }.store(in: &subscriptions)
         preferences.$editingSnowmanDisplayID.dropFirst().receive(on: RunLoop.main)
@@ -125,7 +114,7 @@ final class OverlayController {
             .sink { [weak self] _ in self?.refreshSurfaces() }.store(in: &subscriptions)
         preferences.$showEffectsOnFocusedWindow.dropFirst().receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshSurfaces() }.store(in: &subscriptions)
-        Publishers.CombineLatest(preferences.$mode, preferences.$showSnowman)
+        Publishers.CombineLatest3(preferences.$mode, preferences.$showSnowman, preferences.$hiddenSnowmanIDs)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshSnowmen() }.store(in: &subscriptions)
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
@@ -135,19 +124,7 @@ final class OverlayController {
         let center = NSWorkspace.shared.notificationCenter
         workspaceObservers.append(center.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
                                                      object: nil, queue: .main) { [weak self] _ in
-            guard let self else { return }
-            let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            guard reduce != self.reduceMotion else { return }
-            self.reduceMotion = reduce
-            self.clearVersionAtRequest = nil
-            self.displays.forEach {
-                $0.view.simulation.movementReactionEnabled = !reduce && self.preferences.movementReactionEnabled
-                if reduce {
-                    $0.view.finishTransition()
-                    $0.view.simulation.wind = self.preferences.effectiveWind
-                }
-            }
-            self.setRunning(!self.preferences.paused)
+            self?.refreshPower()
         })
         workspaceObservers.append(center.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
                                                      object: nil, queue: .main) { [weak self] _ in
@@ -155,6 +132,7 @@ final class OverlayController {
         })
         for name in OverlaySuspension.notifications {
             workspaceObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                if name == NSWorkspace.didWakeNotification { self?.powerMonitor?.refresh() }
                 guard let self, self.suspension.update(name) else { return }
                 self.setRunning(!self.preferences.paused)
             })
@@ -163,6 +141,36 @@ final class OverlayController {
             if self?.preferences.editingSnowmanDisplayID != nil { self?.preferences.editingSnowmanDisplayID = nil }
             self?.refreshSurfaces(spaceChanged: true)
         })
+    }
+
+    private func refreshPower() {
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || preferences.activeBatteryBehavior == .still
+        if reduce != reduceMotion {
+            reduceMotion = reduce
+            clearVersionAtRequest = nil
+        }
+        applyEffects()
+        setRunning(!preferences.paused)
+    }
+
+    private func applyEffects() {
+        for display in displays {
+            let view = display.view
+            let simulation = view.simulation
+            let intensity = preferences.displayIntensity(for: display.id)
+            if reduceMotion, simulation.mode != preferences.mode || simulation.intensity != intensity
+                || simulation.accumulationEnabled != preferences.accumulation || simulation.wind != preferences.effectiveWind {
+                clearVersionAtRequest = preferences.clearVersion
+            }
+            let animate = display.panel.isVisible && !reduceMotion
+            view.transition(to: preferences.mode, animated: animate)
+            simulation.intensity = intensity
+            simulation.setWind(preferences.effectiveWind, animated: animate)
+            simulation.movementReactionEnabled = preferences.movementReactionEnabled && !reduceMotion
+            if !preferences.accumulation && simulation.accumulationEnabled { view.finishTransition() }
+            simulation.accumulationEnabled = preferences.accumulation
+            if clearVersionAtRequest == nil { view.needsDisplay = true }
+        }
     }
 
     func rebuildDisplays() {
@@ -178,7 +186,8 @@ final class OverlayController {
             let panel = WeatherPanel(screen: screen)
             let view = WeatherView(frame: NSRect(origin: .zero, size: screen.frame.size), seed: UInt64(index + 2026))
             view.simulation.mode = preferences.mode
-            view.simulation.intensity = preferences.intensity
+            view.simulation.intensity = preferences.displayIntensity(for: id)
+            view.effectContrast = preferences.effectContrast
             view.simulation.wind = preferences.effectiveWind
             view.simulation.movementReactionEnabled = preferences.movementReactionEnabled && !reduceMotion
             view.simulation.accumulationEnabled = preferences.accumulation
@@ -252,9 +261,9 @@ final class OverlayController {
     }
 
     private func refreshSnowmen(running: Bool? = nil) {
-        let show = suspension.shouldRun(requested: running ?? !preferences.paused)
+        let show = preferences.activeBatteryBehavior != .pause && suspension.shouldRun(requested: running ?? !preferences.paused)
         for display in displays {
-            display.snowman.update(running: show && preferences.isDisplayEnabled(display.id),
+            display.snowman.update(running: show && preferences.allowsSnowman(on: display.id),
                                    mode: preferences.mode, enabled: preferences.showSnowman,
                                    hiddenWindow: display.view.hiddenFocusedWindow,
                                    appearance: preferences.snowmanAppearance, hiddenWindows: display.view.hiddenWindows,
@@ -266,7 +275,8 @@ final class OverlayController {
         animationTimer?.invalidate()
         animationTimer = nil
         sampling = WindowSampling()
-        let running = suspension.shouldRun(requested: requested)
+        let battery = preferences.activeBatteryBehavior
+        let running = suspension.shouldRun(requested: requested && battery != .pause)
         displays.forEach {
             if running && preferences.isDisplayEnabled($0.id) {
                 $0.panel.orderFrontRegardless()
@@ -279,8 +289,8 @@ final class OverlayController {
         refreshSnowmen(running: running)
         guard running, displays.contains(where: { preferences.isDisplayEnabled($0.id) }) else { return }
         lastFrame = ProcessInfo.processInfo.systemUptime
-        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-        let fps = reduceMotion ? 5.0 : (lowPower ? 20.0 : 30.0)
+        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled || battery == .economical
+        let fps = battery.frameRate(reduceMotion: reduceMotion, lowPower: lowPower)
         let animation = Timer(timeInterval: 1 / fps, repeats: true) { [weak self] _ in
             guard let self else { return }
             let now = ProcessInfo.processInfo.systemUptime
@@ -333,6 +343,8 @@ final class OverlayController {
     }
 
     func stop() {
+        powerMonitor = nil
+        subscriptions.removeAll()
         animationTimer?.invalidate()
         displays.forEach { $0.snowman.close(); $0.panel.close() }
         workspaceObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }

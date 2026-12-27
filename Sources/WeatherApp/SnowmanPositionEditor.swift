@@ -10,7 +10,7 @@ struct SnowmanPositionEditor: View {
 
     var body: some View {
         DisclosureGroup("Position Snowman", isExpanded: $expanded) {
-            let available = screens.enumerated().filter { preferences.isDisplayEnabled(DisplayIdentity.key(for: $0.element)) }
+            let available = screens.enumerated().filter { preferences.allowsSnowman(on: DisplayIdentity.key(for: $0.element)) }
             if let screen = available.first(where: { DisplayIdentity.key(for: $0.element) == selectedID })?.element
                 ?? available.first?.element {
                 VStack(spacing: 10) {
@@ -79,7 +79,7 @@ struct SnowmanPositionEditor: View {
             Button("Cancel Move", action: cancelEditing).keyboardShortcut(.cancelAction)
         } else {
             Button("Move on Desktop") { preferences.editingSnowmanDisplayID = key }
-                .disabled(preferences.paused)
+                .disabled(preferences.paused || preferences.activeBatteryBehavior == .pause)
         }
     }
 }

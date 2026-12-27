@@ -144,3 +144,22 @@
 "CC BY 4.0" = "CC BY 4.0";
 "Effects" = "효과";
 "General" = "일반";
+
+"15 minutes" = "15분";
+"30 minutes" = "30분";
+"1 hour" = "1시간";
+"2 hours" = "2시간";
+"Until midnight" = "오늘 자정까지";
+"Until I resume" = "직접 재개할 때까지";
+"No change" = "그대로 유지";
+"Half intensity · 20 fps" = "강도 절반 · 초당 20프레임";
+"Still effects" = "움직임 없이 표시";
+"Effect contrast" = "효과 대비";
+"Standard" = "기본";
+"Light backgrounds" = "밝은 배경용";
+"High contrast" = "높은 대비";
+"Intensity scale" = "강도 배율";
+"Allow snowman on this display" = "이 화면에 눈사람 표시 허용";
+"On battery" = "배터리 사용 시";
+"Hide effects" = "효과 숨기기";
+"Paused on battery" = "배터리 사용 중 자동 정지";

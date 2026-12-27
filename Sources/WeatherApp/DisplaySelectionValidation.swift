@@ -51,7 +51,44 @@ enum DisplaySelectionValidation {
                         checks["monitorSnowmanRespectsSelectedDisplay"] = overlays.displays.allSatisfy {
                             $0.snowman.panel.isVisible == ($0.id == firstID)
                         }
-                        finish()
+                        checkPolicies()
+                    }
+                }
+            }
+        }
+        func checkPolicies() {
+            let source = preferences.onBattery
+            preferences.setDisplayScale(0.5, for: firstID)
+            preferences.hiddenSnowmanIDs.insert(firstID)
+            preferences.batteryBehavior = .economical
+            preferences.onBattery = true
+            later {
+                let display = overlays.displays.first { $0.id == firstID }
+                checks["displayScaleOnBattery"] = display?.view.simulation.intensity == preferences.intensity * 0.25
+                checks["displaySnowmanCanHideAlone"] = display?.snowman.panel.isVisible == false && display?.panel.isVisible == true
+                preferences.batteryBehavior = .still
+                later {
+                    let particles = display?.view.simulation.particles
+                    later {
+                        checks["batteryFreezesWithoutHiding"] = display?.panel.isVisible == true
+                            && particles?.isEmpty == false && particles == display?.view.simulation.particles
+                        preferences.batteryBehavior = .pause
+                        later {
+                            checks["batteryPauseIndependentOfManual"] = display?.panel.isVisible == false && !preferences.paused
+                            preferences.pause(.hour)
+                            let end = preferences.pauseUntil
+                            preferences.onBattery = false
+                            later {
+                                checks["chargingPreservesManualPause"] = display?.panel.isVisible == false
+                                    && end != nil && preferences.pauseUntil == end
+                                preferences.batteryBehavior = .unchanged
+                                preferences.onBattery = source
+                                preferences.setDisplayScale(1, for: firstID)
+                                preferences.hiddenSnowmanIDs.remove(firstID)
+                                preferences.paused = false
+                                finish()
+                            }
+                        }
                     }
                 }
             }

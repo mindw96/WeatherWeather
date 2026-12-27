@@ -83,7 +83,8 @@ struct SettingsView: View {
 
     private var preview: some View {
         GeometryReader { proxy in
-            DemoView(mode: preferences.mode, size: proxy.size, intensity: preferences.intensity,
+            DemoView(mode: preferences.mode, contrast: preferences.effectContrast, battery: preferences.activeBatteryBehavior,
+                     size: proxy.size, intensity: preferences.intensity,
                      wind: preferences.effectiveWind, accumulation: preferences.accumulation,
                      showEffectsOnFocusedWindow: preferences.showEffectsOnFocusedWindow,
                      showSnowman: preferences.showSnowman, snowmanAppearance: preferences.snowmanAppearance,
@@ -145,6 +146,11 @@ struct SettingsView: View {
     private var windSettings: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 12) {
+                Picker("Effect contrast", selection: $preferences.effectContrast) {
+                    Text("Standard").tag(EffectContrast.standard)
+                    Text("Light backgrounds").tag(EffectContrast.bright)
+                    Text("High contrast").tag(EffectContrast.high)
+                }.pickerStyle(.segmented)
                 percentage("Intensity", value: $preferences.intensity)
                 HStack(spacing: 12) {
                     Text("Wind").frame(minWidth: 68, alignment: .leading)
@@ -207,6 +213,8 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 DisplayMap(screens: screens, preferences: preferences)
                 ForEach(Array(screens.enumerated()), id: \.element) { index, screen in
+                    let id = DisplayIdentity.key(for: screen)
+                    if index > 0 { Divider() }
                     Toggle(isOn: Binding(
                         get: { preferences.isDisplayEnabled(DisplayIdentity.key(for: screen)) },
                         set: { preferences.setDisplayEnabled($0, for: DisplayIdentity.key(for: screen)) }
@@ -216,6 +224,17 @@ struct SettingsView: View {
                             Text(displayDetails(screen, primary: index == 0))
                                 .font(.caption).foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if preferences.isDisplayEnabled(id) {
+                        percentage("Intensity scale", value: Binding(
+                            get: { preferences.displayScales[id] ?? 1 },
+                            set: { preferences.setDisplayScale($0, for: id) }))
+                        switchRow("Allow snowman on this display", isOn: Binding(
+                            get: { preferences.allowsSnowman(on: id) },
+                            set: { show in
+                                if show { preferences.hiddenSnowmanIDs.remove(id) }
+                                else { preferences.hiddenSnowmanIDs.insert(id) }
+                            }))
                     }
                 }
                 Text(hasSelectedDisplay
@@ -248,6 +267,14 @@ struct SettingsView: View {
             controls.background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 18))
                 .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(contrast == .increased ? 0.8 : 0.16)))
         }
+    }
+
+    private var pauseMenu: some View {
+        Menu("Hide effects") {
+            ForEach(PauseLength.allCases, id: \.self) { duration in
+                Button(duration.title) { preferences.pause(duration) }
+            }
+        }.fixedSize()
     }
 
     private var controls: some View {
@@ -321,6 +348,7 @@ struct SettingsView: View {
     private var statusText: String {
         if !hasSelectedDisplay { return String(localized: "No displays selected") }
         if preferences.paused { return String(localized: "Paused") }
+        if preferences.activeBatteryBehavior == .pause { return String(localized: "Paused on battery") }
         let count = preferences.detectedWindows
         return count == 1 ? String(localized: "Following 1 window") : String(localized: "Following \(count) windows")
     }
@@ -391,11 +419,14 @@ struct SettingsView: View {
                 }
                 if let error = shortcuts.error { Text(error).font(.caption).foregroundStyle(.orange) }
                 HStack {
-                    Button("Hide for 30 Minutes") { preferences.pause(for: 30 * 60) }
+                    pauseMenu
                     if preferences.paused {
                         Button("Show Now") { preferences.paused = false }
                     }
                 }.controlSize(.small)
+                Picker("On battery", selection: $preferences.batteryBehavior) {
+                    ForEach(BatteryBehavior.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
                 if #available(macOS 27.3, *) {
                     switchRow("Show time remaining in Live Activities", isOn: $preferences.showsLiveActivity)
 
@@ -454,6 +485,8 @@ private struct ApplicationChoice: Identifiable { let id: String; let name: Strin
 private struct DemoView: NSViewRepresentable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let mode: WeatherMode
+    let contrast: EffectContrast
+    let battery: BatteryBehavior
     let size: CGSize
     let intensity: Double
     let wind: Double
@@ -472,10 +505,12 @@ private struct DemoView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: PreviewWeatherView, context: Context) {
+        view.effectContrast = contrast
         view.configureScene(size: size, hideFront: !showEffectsOnFocusedWindow)
         view.simulation.movementReactionEnabled = movementReactionEnabled
-        view.applyWeather(mode: mode, intensity: intensity, wind: wind, accumulation: accumulation,
-                          paused: paused, reduceMotion: reduceMotion, clearVersion: clearVersion)
+        view.applyWeather(mode: mode, intensity: intensity * (battery == .economical ? 0.5 : 1),
+                          wind: wind, accumulation: accumulation, paused: paused || battery == .pause,
+                          reduceMotion: reduceMotion || battery == .still, clearVersion: clearVersion)
         view.snowmanAppearance = snowmanAppearance
         if view.showSnowman != showSnowman {
             view.showSnowman = showSnowman

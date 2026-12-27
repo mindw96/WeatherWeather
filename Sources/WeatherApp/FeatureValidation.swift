@@ -61,6 +61,40 @@ enum FeatureValidation {
         checks["resumedPauseStaysCancelledAfterRelaunch"] = !Preferences(defaults: defaults).paused
         settings.paused = false
         checks["manualResumeCancelsTimer"] = settings.pauseUntil == nil
+        let now = Date()
+        checks["pauseDurationsInMinutes"] = PauseLength.allCases.prefix(4).compactMap {
+            $0.deadline(from: now)?.timeIntervalSince(now)
+        } == [900, 1800, 3600, 7200]
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        let spring = calendar.date(from: DateComponents(year: 2026, month: 3, day: 8))!
+        checks["midnightUsesLocalDayAcrossDST"] = PauseLength.today.deadline(from: spring, calendar: calendar)
+            == spring.addingTimeInterval(23 * 3600)
+        settings.pause(.hour)
+        settings.pause(.indefinite)
+        let indefinite = Preferences(defaults: defaults)
+        checks["indefiniteReplacesTimerAndPersists"] = indefinite.paused && indefinite.pauseUntil == nil
+        settings.pause(.fifteen)
+        checks["newTimerReplacesIndefinite"] = Preferences(defaults: defaults).pauseUntil == settings.pauseUntil
+        settings.paused = false
+        settings.setDisplayScale(0.4, for: "external")
+        settings.hiddenSnowmanIDs.insert("external")
+        settings.effectContrast = .bright
+        settings.batteryBehavior = .economical
+        let displays = Preferences(defaults: defaults)
+        checks["displayAndContrastSettingsPersist"] = displays.displayScales["external"] == 0.4
+            && !displays.allowsSnowman(on: "external") && displays.allowsSnowman(on: "main")
+            && displays.effectContrast == .bright
+        displays.onBattery = true
+        checks["batteryMultipliesDisplayIntensity"] = displays.displayIntensity(for: "external") == displays.intensity * 0.2
+            && displays.displayIntensity(for: "main") == displays.intensity * 0.5
+        displays.setDisplayScale(.nan, for: "external")
+        displays.onBattery = false
+        checks["powerReturnsToManualIntensity"] = displays.displayIntensity(for: "external") == displays.intensity * 0.4
+        checks["batteryRespectsSystemRestrictions"] = BatteryBehavior.allCases.map {
+            $0.frameRate(reduceMotion: false, lowPower: false)
+        } == [30, 20, 5, 0] && BatteryBehavior.unchanged.frameRate(reduceMotion: false, lowPower: true) == 20
+            && BatteryBehavior.economical.frameRate(reduceMotion: true, lowPower: false) == 5
         var suspension = OverlaySuspension()
         let sessionEvents = [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.screensDidSleepNotification,
                              NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification]

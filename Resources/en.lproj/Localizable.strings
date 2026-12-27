@@ -144,3 +144,22 @@
 "CC BY 4.0" = "CC BY 4.0";
 "Effects" = "Effects";
 "General" = "General";
+
+"15 minutes" = "15 minutes";
+"30 minutes" = "30 minutes";
+"1 hour" = "1 hour";
+"2 hours" = "2 hours";
+"Until midnight" = "Until midnight";
+"Until I resume" = "Until I resume";
+"No change" = "No change";
+"Half intensity · 20 fps" = "Half intensity · 20 fps";
+"Still effects" = "Still effects";
+"Effect contrast" = "Effect contrast";
+"Standard" = "Standard";
+"Light backgrounds" = "Light backgrounds";
+"High contrast" = "High contrast";
+"Intensity scale" = "Intensity scale";
+"Allow snowman on this display" = "Allow snowman on this display";
+"On battery" = "On battery";
+"Hide effects" = "Hide effects";
+"Paused on battery" = "Paused on battery";

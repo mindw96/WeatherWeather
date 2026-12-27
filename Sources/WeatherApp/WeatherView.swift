@@ -31,8 +31,32 @@ typealias WeatherPlatformView = UIView
 typealias DrawingColor = UIColor
 #endif
 
+enum EffectContrast: String, CaseIterable {
+    case standard, bright, high
+
+    fileprivate var outline: CGFloat {
+        switch self {
+        case .standard: return 0
+        case .bright: return 0.55
+        case .high: return 0.95
+        }
+    }
+}
+
 class WeatherView: WeatherPlatformView {
     let simulation: WeatherSimulation
+    var effectContrast: EffectContrast = .standard {
+        didSet {
+            guard oldValue != effectContrast else { return }
+            settledTiles.removeAll()
+            bubbleImages.removeAll()
+#if os(macOS)
+            needsDisplay = true
+#else
+            setNeedsDisplay()
+#endif
+        }
+    }
 
     // Retain copy-on-write geometry, never full-screen bitmaps or screenshots.
     private struct Scene {
@@ -157,6 +181,11 @@ class WeatherView: WeatherPlatformView {
         }
         context.setLineCap(.round)
         if simulation.mode == .fireflies { context.setFillColor(Self.fireflyColor) }
+        if effectContrast != .standard {
+            context.setLineJoin(.round)
+            context.setStrokeColor(simulation.mode == .fireflies ? Self.amberOutline : Self.blueOutline)
+            context.setLineWidth(effectContrast.outline)
+        }
         let settledBySurface = Dictionary(grouping: simulation.settledParticles, by: \.surfaceID)
 
         var nextTiles: [TileKey: Tile] = [:]
@@ -235,9 +264,24 @@ class WeatherView: WeatherPlatformView {
             }
             path.closeSubpath()
             let snow = simulation.mode == .snow
-            context.setFillColor((snow ? DrawingColor(calibratedRed: 0.94, green: 0.98, blue: 1, alpha: 0.96) : DrawingColor(calibratedRed: 0.34, green: 0.68, blue: 0.98, alpha: 0.46)).cgColor)
+            if snow {
+                context.setFillColor(DrawingColor(calibratedRed: 0.94, green: 0.98, blue: 1, alpha: 0.96).cgColor)
+            } else if effectContrast == .standard {
+                context.setFillColor(DrawingColor(calibratedRed: 0.34, green: 0.68, blue: 0.98, alpha: 0.46).cgColor)
+            } else {
+                context.setFillColor(Self.deepRain)
+                context.setAlpha(alpha * (effectContrast == .high ? 0.8 : 0.55))
+            }
             context.addPath(path)
             context.fillPath()
+            if snow && effectContrast != .standard {
+                // Keep the rim inside the existing mound, including its curved ends.
+                context.addPath(path)
+                context.clip()
+                context.setLineWidth(2 * effectContrast.outline)
+                context.addPath(path)
+                context.strokePath()
+            }
             context.restoreGState()
         }
 
@@ -262,7 +306,9 @@ class WeatherView: WeatherPlatformView {
         }
         if alpha == 1, !bubbleImages.isEmpty { bubbleImages.removeAll() }
         if simulation.mode == .snow { context.setFillColor(DrawingColor.white.cgColor) }
-        if simulation.mode == .rain { context.setStrokeColor(Self.rainColor) }
+        if simulation.mode == .rain {
+            context.setStrokeColor(effectContrast == .standard ? Self.rainColor : Self.deepRain)
+        }
         for particle in simulation.particles {
             if simulation.mode == .bubbles {
                 drawBubble(in: context, x: particle.x, y: particle.y,
@@ -279,11 +325,11 @@ class WeatherView: WeatherPlatformView {
                              opacity: alpha * particle.opacity, horizontalScale: flip)
             } else if simulation.mode == .snow {
                 context.setAlpha(alpha * particle.opacity)
-                context.fillEllipse(in: CGRect(x: particle.x - particle.size / 2, y: particle.y - particle.size / 2, width: particle.size, height: particle.size))
+                drawDot(in: context, x: particle.x, y: particle.y, width: particle.size)
             } else {
                 let length = 9 + particle.size * 4
-                context.setAlpha(alpha * particle.opacity * 0.72)
-                context.setLineWidth(max(0.6, particle.size * 0.4))
+                context.setAlpha(alpha * particle.opacity * (effectContrast == .standard ? 0.72 : 1))
+                context.setLineWidth(max(0.6, particle.size * 0.4) + effectContrast.outline * 0.5)
                 context.move(to: CGPoint(x: particle.x, y: particle.y))
                 context.addLine(to: CGPoint(x: particle.x - particle.vx / max(1, particle.vy) * length, y: particle.y - length))
                 context.strokePath()
@@ -291,10 +337,14 @@ class WeatherView: WeatherPlatformView {
         }
         for splash in simulation.splashes {
             context.setAlpha(alpha * min(0.95, splash.life * 2))
-            let width = splash.size
-            context.fillEllipse(in: CGRect(x: splash.x - width / 2, y: splash.y - width / 2,
-                                          width: width, height: width))
+            drawDot(in: context, x: splash.x, y: splash.y, width: splash.size)
         }
+    }
+
+    private func drawDot(in context: CGContext, x: Double, y: Double, width: Double) {
+        let rect = CGRect(x: x - width / 2, y: y - width / 2, width: width, height: width)
+        context.fillEllipse(in: rect)
+        if effectContrast != .standard { context.strokeEllipse(in: rect) }
     }
 
     private func drawingScale(in context: CGContext) -> Int {
@@ -329,6 +379,7 @@ class WeatherView: WeatherPlatformView {
                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         bitmap?.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
         bitmap?.setLineCap(.round)
+        if effectContrast != .standard { bitmap?.setLineJoin(.round) }
         return bitmap
     }
 
@@ -387,6 +438,10 @@ class WeatherView: WeatherPlatformView {
     }
 
     private static let rainColor = DrawingColor(calibratedRed: 0.48, green: 0.75, blue: 1, alpha: 1).cgColor
+    private static let deepRain = DrawingColor(calibratedRed: 0.08, green: 0.43, blue: 0.85, alpha: 1).cgColor
+    private static let blueOutline = DrawingColor(calibratedRed: 0.14, green: 0.33, blue: 0.59, alpha: 0.84).cgColor
+    private static let amberOutline = DrawingColor(calibratedRed: 0.54, green: 0.27, blue: 0.03, alpha: 0.85).cgColor
+    private static let roseOutline = DrawingColor(calibratedRed: 0.63, green: 0.15, blue: 0.35, alpha: 0.78).cgColor
     private static let veinColor = DrawingColor(calibratedRed: 0.36, green: 0.17, blue: 0.07, alpha: 0.52).cgColor
 
     private func drawGlow(in context: CGContext, mode: WeatherMode, x: Double, y: Double,
@@ -400,8 +455,7 @@ class WeatherView: WeatherPlatformView {
                                        endCenter: center, endRadius: size * (mode == .fireflies ? 2.4 : 1.35), options: [])
         }
         if mode == .fireflies {
-            let radius = size * 0.36
-            context.fillEllipse(in: CGRect(x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius))
+            drawDot(in: context, x: x, y: y, width: size * 0.72)
         } else {
             context.saveGState()
             defer { context.restoreGState() }
@@ -409,8 +463,13 @@ class WeatherView: WeatherPlatformView {
             context.rotate(by: rotation)
             context.scaleBy(x: size, y: size)
             context.setFillColor(silver ? Self.silver : Self.gold)
-            context.setStrokeColor(silver ? Self.silverEdge : Self.goldEdge)
-            context.setLineWidth(0.07)
+            if effectContrast == .standard {
+                context.setStrokeColor(silver ? Self.silverEdge : Self.goldEdge)
+                context.setLineWidth(0.07)
+            } else {
+                context.setStrokeColor(silver ? Self.blueOutline : Self.amberOutline)
+                context.setLineWidth(effectContrast.outline / size)
+            }
             context.addPath(Self.starPath)
             context.drawPath(using: .fillStroke)
         }
@@ -450,14 +509,23 @@ class WeatherView: WeatherPlatformView {
         context.rotate(by: rotation)
         context.scaleBy(x: size * horizontalScale, y: size)
         context.setAlpha(opacity)
+        if effectContrast != .standard {
+            let ink = mode == .autumn ? Self.amberOutline : mode == .confetti ? Self.blueOutline : Self.roseOutline
+            context.setStrokeColor(ink)
+            context.setLineWidth(effectContrast.outline / size)
+        }
         if mode == .confetti {
             context.setFillColor(Self.confettiColors[abs(variant % Self.confettiColors.count)])
             context.addPath(Self.confettiPaths[abs(variant % Self.confettiPaths.count)])
-            context.fillPath()
         } else if mode == .autumn {
             context.setFillColor(Self.autumnColors[abs(variant % Self.autumnColors.count)])
             context.addPath(variant % 3 == 2 ? Self.maplePath : Self.leafPath)
-            context.fillPath()
+        } else {
+            context.setFillColor(Self.petalColors[abs(variant % Self.petalColors.count)])
+            context.addPath(Self.petalPath)
+        }
+        context.drawPath(using: effectContrast == .standard ? .fill : .fillStroke)
+        if mode == .autumn {
             context.setStrokeColor(Self.veinColor)
             context.setLineWidth(0.045)
             context.move(to: CGPoint(x: 0, y: -0.42))
@@ -467,10 +535,6 @@ class WeatherView: WeatherPlatformView {
             context.move(to: CGPoint(x: 0, y: 0.18))
             context.addLine(to: CGPoint(x: -0.22, y: -0.03))
             context.strokePath()
-        } else {
-            context.setFillColor(Self.petalColors[abs(variant % Self.petalColors.count)])
-            context.addPath(Self.petalPath)
-            context.fillPath()
         }
         context.restoreGState()
     }
@@ -518,10 +582,12 @@ class WeatherView: WeatherPlatformView {
         context.scaleBy(x: size, y: size)
         context.setAlpha(opacity)
         context.setFillColor(Self.bubbleFilm)
-        context.setLineWidth(max(0.75 / size, 0.045))
-        context.setStrokeColor(Self.bubbleRim)
+        let rim = max(0.75 / size, 0.045)
+        context.setLineWidth(rim + effectContrast.outline / size)
+        context.setStrokeColor(effectContrast == .standard ? Self.bubbleRim : Self.blueOutline)
         context.addPath(Self.bubbleOutline)
         context.drawPath(using: .fillStroke)
+        if effectContrast != .standard { context.setLineWidth(rim) }
         context.setStrokeColor(Self.bubbleCyan)
         context.addPath(Self.bubbleCyanArc)
         context.strokePath()
@@ -621,9 +687,12 @@ class WeatherView: WeatherPlatformView {
     private func drawDemo(in context: CGContext) {
         context.setFillColor(DrawingColor(calibratedRed: 0.06, green: 0.10, blue: 0.17, alpha: 1).cgColor)
         context.fill(bounds)
+        let light = effectContrast != .standard
+        let windowColor = light ? DrawingColor(calibratedWhite: 0.97, alpha: 1)
+            : DrawingColor(calibratedRed: 0.13, green: 0.19, blue: 0.28, alpha: 1)
         for surface in simulation.surfaces where surface.id != 0 {
             let rect = CGRect(x: surface.x, y: surface.y, width: surface.width, height: bounds.height * 0.48)
-            context.setFillColor(DrawingColor(calibratedRed: 0.13, green: 0.19, blue: 0.28, alpha: 1).cgColor)
+            context.setFillColor(windowColor.cgColor)
             context.addPath(CGPath(roundedRect: rect, cornerWidth: surface.cornerRadius,
                                   cornerHeight: surface.cornerRadius, transform: nil))
             context.fillPath()
@@ -631,7 +700,7 @@ class WeatherView: WeatherPlatformView {
                 context.setFillColor(color.withAlphaComponent(0.85).cgColor)
                 context.fillEllipse(in: CGRect(x: rect.minX + 14 + Double(index) * 14, y: rect.minY + 13, width: 7, height: 7))
             }
-            context.setFillColor(DrawingColor.white.withAlphaComponent(0.06).cgColor)
+            context.setFillColor((light ? DrawingColor.black : .white).withAlphaComponent(0.06).cgColor)
             for index in 0..<3 {
                 context.fill(CGRect(x: rect.minX + 16, y: rect.minY + 45 + Double(index) * 20, width: rect.width * (index == 1 ? 0.6 : 0.78), height: 6))
             }

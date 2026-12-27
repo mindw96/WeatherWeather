@@ -12,6 +12,7 @@ enum CornerValidation {
                 let view = fixture(mode: mode, radius: 26)
                 let raster = try render(view)
                 let prefix = mode.rawValue
+                try checkContrast(on: view, prefix: prefix + "Pile", checks: &checks)
                 let pile = view.simulation.piles[0]
                 checks["\(prefix)NoFloatingStripAtLeftCorner"] = alphaSum(raster, in: CGRect(x: 31, y: 43, width: 5, height: 9)) == 0
                 checks["\(prefix)NoFloatingStripAtRightCorner"] = alphaSum(raster, in: CGRect(x: 204, y: 43, width: 5, height: 9)) == 0
@@ -42,9 +43,7 @@ enum CornerValidation {
             for mode in [WeatherMode.autumn, .cherryBlossom, .confetti, .bubbles] {
                 try checkSettledArtwork(mode: mode, checks: &checks)
             }
-            for mode in [WeatherMode.bubbles, .fireflies] {
-                try checkFlyingArtwork(mode: mode, checks: &checks)
-            }
+            for mode in WeatherMode.allCases { try checkFlyingArtwork(mode: mode, checks: &checks) }
             try checkBubbleEdges(checks: &checks)
             try checkRainFilm(checks: &checks, output: output)
             let bubbles = bubbleFixture(position: 0, life: 5)
@@ -83,6 +82,24 @@ enum CornerValidation {
         }
     }
 
+    private static func checkContrast(on view: WeatherView, prefix: String, checks: inout [String: Bool]) throws {
+        // Composite the same premultiplied artwork on white without sampling the desktop.
+        func ink(_ contrast: EffectContrast) throws -> Int {
+            view.effectContrast = contrast
+            let image = try render(view, scale: 2)
+            guard let bytes = image.bitmapData else { return 0 }
+            let alpha = image.bitmapFormat.contains(.alphaFirst) ? 0 : 3
+            var total = 0
+            for i in stride(from: 0, to: image.bytesPerRow * image.pixelsHigh, by: 4) {
+                total += 4 * Int(bytes[i + alpha]) - Int(bytes[i]) - Int(bytes[i+1]) - Int(bytes[i+2]) - Int(bytes[i+3])
+            }
+            return total
+        }
+        let standard = try ink(.standard), bright = try ink(.bright), high = try ink(.high)
+        checks["\(prefix)ContrastOnWhite"] = standard < bright && bright < high
+        checks["\(prefix)RestoresStandardContrast"] = try ink(.standard) == standard
+    }
+
     private static func checkFlyingArtwork(mode: WeatherMode, checks: inout [String: Bool]) throws {
         let view = WeatherView(frame: NSRect(x: 0, y: 0, width: 480, height: 240), seed: 2026)
         view.showSnowman = false
@@ -91,6 +108,8 @@ enum CornerValidation {
         sim.intensity = 1
         for _ in 0..<300 { sim.update(deltaTime: 1 / 30.0) }
         let prefix = mode.rawValue
+        try checkContrast(on: view, prefix: prefix + "Flying", checks: &checks)
+        guard mode == .bubbles || mode == .fireflies else { return }
         let retina = CGRect(x: 0, y: 0, width: 960, height: 480)
         let first = alphaSum(try render(view, scale: 2), in: retina)
         let repeated = alphaSum(try render(view, scale: 2), in: retina)
@@ -122,6 +141,7 @@ enum CornerValidation {
         })
         let prefix = mode.rawValue
         let first = try render(view)
+        try checkContrast(on: view, prefix: prefix + "Cached", checks: &checks)
         let total = alphaSum(first, in: view.bounds)
         let seam = CGRect(x: 191, y: 44, width: 2, height: 9)
         checks["\(prefix)CrossesTileBoundary"] = total > 0 && alphaSum(first, in: seam) > 0
