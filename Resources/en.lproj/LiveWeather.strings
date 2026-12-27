@@ -35,3 +35,15 @@
 "A manually selected effect lasts 30 minutes. If the connection drops, the last weather reading applies for up to an hour before the default effect returns." = "A manually selected effect lasts 30 minutes. If the connection drops, the last weather reading applies for up to an hour before the default effect returns.";
 "Weather data from" = "Weather data from";
 "· adapted for effects ·" = "· adapted for effects ·";
+"Last known" = "Last known";
+"Checking weather…" = "Checking weather…";
+"Weather unavailable" = "Weather unavailable";
+"Show city and weather in the menu" = "Show city and weather in the menu";
+"Match intensity to rain and snow" = "Match intensity to rain and snow";
+"Match wind speed" = "Match wind speed";
+"Match wind direction" = "Match wind direction";
+"Use day and night effects when dry" = "Use day and night effects when dry";
+"Day" = "Day";
+"Night" = "Night";
+"If weather is unavailable" = "If weather is unavailable";
+"By season" = "By season";

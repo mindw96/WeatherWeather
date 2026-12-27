@@ -38,6 +38,20 @@ final class Preferences: ObservableObject {
     @Published var globalShortcut: GlobalShortcut { didSet { defaults.set(globalShortcut.rawValue, forKey: "globalShortcut") } }
     @Published var showSettingsOnLaunch: Bool { didSet { defaults.set(showSettingsOnLaunch, forKey: "showSettingsOnLaunch") } }
 #endif
+    @Published var presets: [ScenePreset] {
+        didSet { if let data = try? JSONEncoder().encode(presets) { defaults.set(data, forKey: "scenes") } }
+    }
+    @Published var temporaryScene: WeatherScene? {
+        didSet {
+            if let temporaryScene, let data = try? JSONEncoder().encode(temporaryScene) {
+                defaults.set(data, forKey: "temporaryScene")
+            } else { defaults.removeObject(forKey: "temporaryScene") }
+        }
+    }
+    @Published var adjustments = LiveWeatherAdjustments()
+    @Published var weatherOptions: LiveWeatherOptions {
+        didSet { if let data = try? JSONEncoder().encode(weatherOptions) { defaults.set(data, forKey: "weatherOptions") } }
+    }
     @Published var liveWeatherEnabled: Bool { didSet { defaults.set(liveWeatherEnabled, forKey: "liveWeatherEnabled") } }
     @Published var weatherCity: WeatherCity? {
         didSet {
@@ -96,6 +110,15 @@ final class Preferences: ObservableObject {
         globalShortcut = GlobalShortcut(rawValue: defaults.string(forKey: "globalShortcut") ?? "") ?? .p
         showSettingsOnLaunch = defaults.object(forKey: "showSettingsOnLaunch") as? Bool ?? true
 #endif
+        weatherOptions = defaults.data(forKey: "weatherOptions").flatMap {
+            try? JSONDecoder().decode(LiveWeatherOptions.self, from: $0)
+        } ?? .init()
+        presets = defaults.data(forKey: "scenes").flatMap {
+            try? JSONDecoder().decode([ScenePreset].self, from: $0)
+        }?.filter { $0.scene.valid && !$0.name.isEmpty && $0.name.count <= 48 } ?? []
+        temporaryScene = defaults.data(forKey: "temporaryScene").flatMap {
+            try? JSONDecoder().decode(WeatherScene.self, from: $0)
+        }.flatMap { $0.valid ? $0 : nil }
         liveWeatherEnabled = defaults.bool(forKey: "liveWeatherEnabled")
         weatherCity = defaults.data(forKey: "weatherCity").flatMap { try? JSONDecoder().decode(WeatherCity.self, from: $0) }
             .flatMap { $0.isValid ? $0 : nil }
@@ -169,7 +192,7 @@ final class Preferences: ObservableObject {
     }
 
     func displayIntensity(for id: String) -> Double {
-        intensity * (displayScales[id] ?? 1) * (activeBatteryBehavior == .economical ? 0.5 : 1)
+        scene.intensity * (displayScales[id] ?? 1) * (activeBatteryBehavior == .economical ? 0.5 : 1)
     }
 
     func allowsSnowman(on id: String) -> Bool {

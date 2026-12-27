@@ -77,6 +77,7 @@ final class OverlayController {
         // Read all settings after @Published has committed the new values.
         Publishers.CombineLatest4(preferences.$mode, preferences.$intensity, preferences.$accumulation, preferences.$displayScales)
             .combineLatest(preferences.$wind, preferences.$windStrength, preferences.$movementReactionEnabled)
+            .combineLatest(preferences.$adjustments, preferences.$temporaryScene)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.applyEffects() }.store(in: &subscriptions)
         preferences.$effectContrast.sink { [weak self] contrast in
@@ -84,7 +85,7 @@ final class OverlayController {
         }.store(in: &subscriptions)
         preferences.$batteryBehavior.combineLatest(preferences.$onBattery).dropFirst()
             .receive(on: RunLoop.main).sink { [weak self] _ in self?.refreshPower() }.store(in: &subscriptions)
-        preferences.$snowmanAppearance.dropFirst().receive(on: RunLoop.main)
+        preferences.$snowmanAppearance.combineLatest(preferences.$temporaryScene).dropFirst().receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshSnowmen() }.store(in: &subscriptions)
         preferences.$editingSnowmanDisplayID.dropFirst().receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshSnowmen() }.store(in: &subscriptions)
@@ -159,16 +160,16 @@ final class OverlayController {
             let simulation = view.simulation
             let intensity = preferences.displayIntensity(for: display.id)
             if reduceMotion, simulation.mode != preferences.mode || simulation.intensity != intensity
-                || simulation.accumulationEnabled != preferences.accumulation || simulation.wind != preferences.effectiveWind {
+                || simulation.accumulationEnabled != preferences.scene.accumulation || simulation.wind != preferences.scene.effectiveWind {
                 clearVersionAtRequest = preferences.clearVersion
             }
             let animate = display.panel.isVisible && !reduceMotion
             view.transition(to: preferences.mode, animated: animate)
             simulation.intensity = intensity
-            simulation.setWind(preferences.effectiveWind, animated: animate)
-            simulation.movementReactionEnabled = preferences.movementReactionEnabled && !reduceMotion
-            if !preferences.accumulation && simulation.accumulationEnabled { view.finishTransition() }
-            simulation.accumulationEnabled = preferences.accumulation
+            simulation.setWind(preferences.scene.effectiveWind, animated: animate)
+            simulation.movementReactionEnabled = preferences.scene.movementReactionEnabled && !reduceMotion
+            if !preferences.scene.accumulation && simulation.accumulationEnabled { view.finishTransition() }
+            simulation.accumulationEnabled = preferences.scene.accumulation
             if clearVersionAtRequest == nil { view.needsDisplay = true }
         }
     }
@@ -188,9 +189,9 @@ final class OverlayController {
             view.simulation.mode = preferences.mode
             view.simulation.intensity = preferences.displayIntensity(for: id)
             view.effectContrast = preferences.effectContrast
-            view.simulation.wind = preferences.effectiveWind
-            view.simulation.movementReactionEnabled = preferences.movementReactionEnabled && !reduceMotion
-            view.simulation.accumulationEnabled = preferences.accumulation
+            view.simulation.wind = preferences.scene.effectiveWind
+            view.simulation.movementReactionEnabled = preferences.scene.movementReactionEnabled && !reduceMotion
+            view.simulation.accumulationEnabled = preferences.scene.accumulation
             view.showSnowman = false // Dedicated panel handles desktop dragging.
             panel.contentView = view
             panel.setFrame(screen.frame, display: false)
@@ -264,9 +265,9 @@ final class OverlayController {
         let show = preferences.activeBatteryBehavior != .pause && suspension.shouldRun(requested: running ?? !preferences.paused)
         for display in displays {
             display.snowman.update(running: show && preferences.allowsSnowman(on: display.id),
-                                   mode: preferences.mode, enabled: preferences.showSnowman,
+                                   mode: preferences.mode, enabled: preferences.scene.showSnowman,
                                    hiddenWindow: display.view.hiddenFocusedWindow,
-                                   appearance: preferences.snowmanAppearance, hiddenWindows: display.view.hiddenWindows,
+                                   appearance: preferences.scene.snowmanAppearance, hiddenWindows: display.view.hiddenWindows,
                                    windowGeometry: display.view.windowGeometry)
         }
     }
@@ -282,7 +283,7 @@ final class OverlayController {
                 $0.panel.orderFrontRegardless()
             } else {
                 $0.view.finishTransition()
-                $0.view.simulation.wind = preferences.effectiveWind
+                $0.view.simulation.wind = preferences.scene.effectiveWind
                 $0.panel.orderOut(nil)
             }
         }

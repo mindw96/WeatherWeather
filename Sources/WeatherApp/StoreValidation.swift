@@ -60,7 +60,7 @@ import WeatherCore
         canvas.addSubview(caption)
         let settings = SettingsView(pane: .effects, preferences: delegate.preferences, updater: delegate.updater,
             weather: delegate.weather, login: delegate.login, shortcuts: delegate.shortcuts, rendersSnapshot: true,
-            selectMode: { delegate.preferences.mode = $0 }, clear: {})
+            selectScene: { _ in }, selectMode: { delegate.preferences.mode = $0 }, clear: {})
         let host = NSHostingView(rootView: settings)
         let scale: CGFloat = 0.92
         let width = SettingsView.panelWidth * scale

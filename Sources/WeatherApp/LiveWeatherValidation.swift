@@ -53,11 +53,20 @@ private final class WeatherValidationURLProtocol: URLProtocol, @unchecked Sendab
             {"results":[{"id":1,"name":"\(city)","latitude":37.5,"longitude":127}]}
             """.utf8)
         } else {
+            let fields = Set(value("current").components(separatedBy: ","))
+            guard fields.isSuperset(of: ["weather_code", "rain", "showers", "snowfall", "is_day",
+                                         "temperature_2m", "wind_speed_10m", "wind_direction_10m"]),
+                  value("wind_speed_unit") == "ms", value("timeformat") == "unixtime", value("timezone") == "auto" else {
+                client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+                return
+            }
             let latitude = value("latitude"), longitude = value("longitude")
-            let code = latitude == "38.0" ? 73 : 61
+            let code = latitude == "38.0" ? 73 : (latitude == "42.0" ? 0 : 61)
             data = Data("""
-            {"latitude":\(latitude),"longitude":\(longitude),"current":{"time":\(Self.timestamp),
-            "weather_code":\(code),"rain":0,"showers":0,"snowfall":0}}
+            {"latitude":\(latitude),"longitude":\(longitude),"utc_offset_seconds":32400,
+            "current":{"time":\(Self.timestamp),"interval":900,"temperature_2m":12.1,"is_day":0,
+            "wind_speed_10m":6,"wind_direction_10m":90,"weather_code":\(code),
+            "rain":\(code == 61 ? 0.625 : 0),"showers":0,"snowfall":0}}
             """.utf8)
         }
         let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
@@ -114,6 +123,24 @@ enum LiveWeatherValidation {
         checks["validRainApplied"] = modes.last == .rain && service.lastUpdated == time && !service.isFetching
         checks["localizedRainStatus"] = service.status.hasPrefix(korean ? "비" : "Rain")
         let count = WeatherValidationURLProtocol.requests
+        checks["weatherExtrasOptInOnly"] = service.summary == nil && service.adjustments == .init()
+        var options = LiveWeatherOptions()
+        options.followPrecipitation = true
+        options.followWindSpeed = true
+        options.followWindDirection = true
+        options.showSummary = true
+        options.useDayNight = true
+        options.nightMode = .stardust
+        service.updateOptions(options)
+        let rainSummary = service.summary
+        let rainValues = service.adjustments
+        checks["weatherOptionsReuseReading"] = WeatherValidationURLProtocol.requests == count
+            && modes.last == .rain && rainValues.wind == -1 && rainValues.windStrength == 0.5
+            && abs((rainValues.intensity ?? 0) - 0.6) < 0.0001
+        checks["summaryUsesActualWeather"] = rainSummary?.hasPrefix(korean ? "서울 · 비 · 12°C · " : "서울 · Rain · 12°C · ") == true
+        service.updateOptions(.init())
+        checks["disablingOptionsClearsSummaryAndValues"] = service.summary == nil && service.adjustments == .init()
+        service.updateOptions(options)
         service.refresh()
         await waitForReply()
         checks["automaticRefreshIsThrottled"] = WeatherValidationURLProtocol.requests == count
@@ -123,13 +150,18 @@ enum LiveWeatherValidation {
         service.refresh(force: true)
         await finishRequest()
         checks["networkResponsePreservesManualChoice"] = modes.count == modeCount && service.manualUntil != nil
+        checks["manualChoiceSuspendsAdjustmentsOnly"] = service.adjustments == .init() && service.summary == rainSummary
         time = time.addingTimeInterval(1_800)
         service.configure(enabled: true, city: city, fallback: .autumn)
         checks["manualChoiceExpires"] = modes.last == .rain && service.manualUntil == nil
+        checks["manualExpiryRestoresWeatherValues"] = service.adjustments == rainValues
 
         time = time.addingTimeInterval(1_801)
         service.configure(enabled: true, city: city, fallback: .autumn)
         checks["oldObservationFallsBack"] = modes.last == .autumn && service.status.contains(korean ? "1시간" : "an hour")
+        checks["staleObservationClearsValuesAndTemperature"] = service.adjustments == .init()
+            && service.summary?.contains(korean ? "날씨 정보 없음" : "Weather unavailable") == true
+            && service.summary?.contains("12°C") == false
 
         let beforeDisable = WeatherValidationURLProtocol.requests
         service.configure(enabled: true, city: nextCity, fallback: .confetti)
@@ -138,10 +170,17 @@ enum LiveWeatherValidation {
         let disabledCount = modes.count
         await waitForReply()
         checks["disableCancelsPendingWeather"] = pendingWeatherStarted && modes.count == disabledCount && service.lastUpdated == nil && !service.isFetching
+        checks["disableClearsWeatherSummary"] = service.summary == nil && service.adjustments == .init()
 
         time = Date(timeIntervalSince1970: WeatherValidationURLProtocol.timestamp)
+        let dryCity = WeatherCity(id: 3, name: "도시 C", latitude: 42, longitude: 127)
+        service.configure(enabled: true, city: dryCity, fallback: .autumn)
+        await finishRequest()
+        checks["dryNightSummaryDiffersFromEffect"] = modes.last == .stardust && service.adjustments.intensity == nil
+            && service.summary?.contains(korean ? "맑음" : "Clear") == true
         let beforeCityChange = WeatherValidationURLProtocol.requests
         service.configure(enabled: true, city: city, fallback: .autumn)
+        checks["cityChangeClearsOldWeather"] = service.summary?.hasPrefix("서울 · ") == true && service.adjustments == .init()
         let oldCityStarted = await requestStarted(after: beforeCityChange)
         service.configure(enabled: true, city: nextCity, fallback: .autumn)
         await finishRequest()
@@ -211,6 +250,8 @@ enum LiveWeatherValidation {
         let due = await automaticRequests(after: 1)
         checks["successRestoresRegularInterval"] = healthy && early == 0 && due == 1
         checks["retryKeepsFreshObservation"] = modes.last == .rain && service.lastUpdated != nil
+        checks["summaryLabelsCachedWeather"] = service.summary?.contains(korean ? "최근 정보" : "Last known") == true
+            && service.adjustments == rainValues
         let firstRetry = await automaticRequests(after: 30)
         checks["successResetsBackoff"] = firstRetry == 1
         service.configure(enabled: false, city: nil, fallback: .snow)
@@ -314,6 +355,74 @@ enum LiveWeatherValidation {
         for _ in 0..<100 where clockService.manualUntil != nil { try? await Task.sleep(nanoseconds: 20_000_000) }
         checks["clockChangeResumesExpiredOverride"] = clockService.manualUntil == nil && restored.mode == .autumn
         clockService.configure(enabled: false, city: nil, fallback: .autumn)
+
+        WeatherValidationURLProtocol.reset()
+        time = Date(timeIntervalSince1970: WeatherValidationURLProtocol.timestamp)
+        let user = Preferences(defaults: defaults)
+        user.liveWeatherEnabled = false
+        user.weatherCity = city
+        user.mode = .fireflies
+        user.intensity = 0.84
+        user.wind = 1
+        user.windStrength = 0.33
+        user.accumulation = false
+        user.showSnowman = false
+        user.movementReactionEnabled = false
+        user.snowmanAppearance.hat = .red
+        user.saveScene(named: "  Summer  ")
+        user.saveScene(named: "summer")
+        user.saveScene(named: " ")
+        if let preset = user.presets.first {
+            checks["sceneNamesAreUniqueAndTrimmed"] = preset.name == "Summer" && user.presets.count == 1
+            user.saveScene(named: "Night", editing: preset.id)
+            user.intensity = 0.45
+            user.accumulation = true
+            user.showSnowman = true
+            user.snowmanAppearance.hat = .navy
+            user.setDisplayScale(0.5, for: "main")
+            user.excludedApplications = ["test.editor": "Editor"]
+            user.weatherOptions = options
+            user.liveWeatherEnabled = true
+            func router(_ prefs: Preferences) -> WeatherActions {
+                let live = LiveWeatherService(session: session, now: { time }, automaticallyPolls: false, defaults: defaults) {
+                    prefs.mode = $0
+                }
+                let actions = WeatherActions(preferences: prefs, weather: live, systemActivities: false)
+                actions.start()
+                return actions
+            }
+            let controls = router(user)
+            await finishRequest(controls.weather)
+            checks["automaticValuesDoNotOverwriteManual"] = user.scene.mode == .rain && user.intensity == 0.45
+                && abs(user.displayIntensity(for: "main") - 0.3) < 0.0001 && user.scene.effectiveWind == -0.5
+            controls.apply(preset)
+            checks["temporarySceneHasAllSettings"] = user.scene == preset.scene && user.intensity == 0.45
+                && user.weatherCity == city && user.displayScales["main"] == 0.5 && user.excludedApplications.count == 1
+                && controls.weather.manualUntil == time.addingTimeInterval(1800)
+            await controls.stop()
+            let relaunched = Preferences(defaults: defaults)
+            let resumed = router(relaunched)
+            await finishRequest(resumed.weather)
+            checks["sceneSurvivesRelaunch"] = relaunched.scene == preset.scene && relaunched.presets.first?.name == "Night"
+                && relaunched.weatherOptions == options && resumed.weather.manualUntil == time.addingTimeInterval(1800)
+            relaunched.scene.intensity = 0.81
+            time.addTimeInterval(1801)
+            resumed.weather.updateOptions(.init())
+            checks["expiredSceneRestoresUnderlyingPreferences"] = relaunched.temporaryScene == nil && relaunched.mode == .rain
+                && relaunched.scene.intensity == 0.45 && relaunched.scene.accumulation && relaunched.scene.showSnowman
+                && relaunched.scene.snowmanAppearance.hat == .navy && relaunched.presets.first?.scene == preset.scene
+            resumed.apply(preset)
+            relaunched.weatherCity = nextCity
+            checks["cityChangeCancelsScene"] = relaunched.temporaryScene == nil && resumed.weather.manualUntil == nil
+            resumed.apply(preset)
+            relaunched.liveWeatherEnabled = false
+            checks["disableCancelsTemporaryScene"] = relaunched.temporaryScene == nil && relaunched.scene.intensity == 0.45
+            resumed.apply(preset)
+            relaunched.presets.removeAll()
+            let saved = Preferences(defaults: defaults)
+            checks["offlineSceneAndDeletionPersist"] = saved.scene == preset.scene && saved.presets.isEmpty
+            await resumed.stop()
+        } else { checks["canSaveScene"] = false }
 
         let report: [String: Any] = ["checks": checks, "passed": checks.values.allSatisfy { $0 },
                                    "appLanguage": korean ? "ko" : "en",

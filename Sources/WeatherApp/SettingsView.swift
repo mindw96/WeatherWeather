@@ -33,6 +33,7 @@ struct SettingsView: View {
     @ObservedObject var login: LoginItemService
     @ObservedObject var shortcuts: GlobalShortcutService
     var rendersSnapshot = false
+    let selectScene: (ScenePreset) -> Void
     let selectMode: (WeatherMode) -> Void
     let clear: () -> Void
     @State private var screens = NSScreen.screens
@@ -53,6 +54,7 @@ struct SettingsView: View {
                     case .effects:
                         preview
                         effectGrid
+                        ScenePicker(preferences: preferences, apply: selectScene)
                         windSettings
                         accumulationSettings
                     case .displays:
@@ -61,7 +63,8 @@ struct SettingsView: View {
                         excludedAppSettings
                     case .weather:
                         LiveWeatherSettingsView(service: weather, enabled: $preferences.liveWeatherEnabled,
-                                                city: $preferences.weatherCity, fallback: $preferences.fairWeatherMode)
+                                                city: $preferences.weatherCity, fallback: $preferences.fairWeatherMode,
+                                                options: $preferences.weatherOptions)
                     case .general:
                         desktopSettings
                         about
@@ -84,11 +87,11 @@ struct SettingsView: View {
     private var preview: some View {
         GeometryReader { proxy in
             DemoView(mode: preferences.mode, contrast: preferences.effectContrast, battery: preferences.activeBatteryBehavior,
-                     size: proxy.size, intensity: preferences.intensity,
-                     wind: preferences.effectiveWind, accumulation: preferences.accumulation,
+                     size: proxy.size, intensity: preferences.scene.intensity,
+                     wind: preferences.scene.effectiveWind, accumulation: preferences.scene.accumulation,
                      showEffectsOnFocusedWindow: preferences.showEffectsOnFocusedWindow,
-                     showSnowman: preferences.showSnowman, snowmanAppearance: preferences.snowmanAppearance,
-                     movementReactionEnabled: preferences.movementReactionEnabled,
+                     showSnowman: preferences.scene.showSnowman, snowmanAppearance: preferences.scene.snowmanAppearance,
+                     movementReactionEnabled: preferences.scene.movementReactionEnabled,
                      paused: preferences.paused, clearVersion: preferences.clearVersion)
         }
         .frame(height: 152)
@@ -151,19 +154,29 @@ struct SettingsView: View {
                     Text("Light backgrounds").tag(EffectContrast.bright)
                     Text("High contrast").tag(EffectContrast.high)
                 }.pickerStyle(.segmented)
-                percentage("Intensity", value: $preferences.intensity)
+                if preferences.adjustments != .init() {
+                    Text("Live Weather controls the dimmed sliders and direction.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if preferences.temporaryScene != nil {
+                    Text("This scene and changes to it last until Live Weather resumes.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                percentage("Intensity", value: $preferences.scene.intensity)
+                    .disabled(preferences.adjustments.intensity != nil)
                 HStack(spacing: 12) {
                     Text("Wind").frame(minWidth: 68, alignment: .leading)
-                    Picker("Wind", selection: $preferences.wind) {
+                    Picker("Wind", selection: $preferences.scene.wind) {
                         Text("← Left").tag(-1.0)
                         Text("None").tag(0.0)
                         Text("Right →").tag(1.0)
                     }
+                    .disabled(preferences.adjustments.wind != nil)
                     .pickerStyle(.segmented).labelsHidden().frame(maxWidth: .infinity)
                     .padding(.trailing, 52)
                 }
-                percentage("Strength", value: $preferences.windStrength)
-                    .disabled(preferences.wind == 0)
+                percentage("Strength", value: preferences.adjustments.wind != nil && preferences.adjustments.windStrength == nil
+                           ? $preferences.windStrength : $preferences.scene.windStrength)
+                    .disabled(preferences.scene.wind == 0 || preferences.adjustments.windStrength != nil)
                     .help("Choose None to stop the wind. Choose a direction to restore the previous strength.")
             }
             .frame(maxWidth: .infinity)
@@ -185,20 +198,20 @@ struct SettingsView: View {
     private var accumulationSettings: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 11) {
-                Toggle(isOn: $preferences.accumulation) {
+                Toggle(isOn: $preferences.scene.accumulation) {
                     Text(preferences.mode.accumulationLabel).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if [.snow, .autumn, .cherryBlossom].contains(preferences.mode) {
                     Divider()
-                    switchRow("React to window movement and wind", isOn: $preferences.movementReactionEnabled)
-                        .disabled(!preferences.accumulation)
+                    switchRow("React to window movement and wind", isOn: $preferences.scene.movementReactionEnabled)
+                        .disabled(!preferences.scene.accumulation)
                         .help("Moving a window shakes snow loose. Strong winds lift leaves and petals back into the air.")
                 }
                 if preferences.mode == .snow {
                     Divider()
-                    switchRow("Show Snowman", isOn: $preferences.showSnowman)
+                    switchRow("Show Snowman", isOn: $preferences.scene.showSnowman)
                         .help("Show a snowman when Snow is selected. You can drag it to a new position.")
-                    if preferences.showSnowman { snowmanSettings }
+                    if preferences.scene.showSnowman { snowmanSettings }
                 }
             }.padding(9)
         }
@@ -249,7 +262,7 @@ struct SettingsView: View {
         GroupBox {
             VStack(alignment: .leading, spacing: 10) {
                 switchRow("Accumulate on full-screen windows", isOn: $preferences.accumulateOnFullScreen)
-                    .disabled(!preferences.accumulation)
+                    .disabled(!preferences.scene.accumulation)
                     .help("Let effects settle on full-screen and maximized windows.")
                 Divider()
                 switchRow("Show effects on the active window", isOn: $preferences.showEffectsOnFocusedWindow)
@@ -356,16 +369,16 @@ struct SettingsView: View {
     private var snowmanSettings: some View {
         DisclosureGroup("Customize Snowman") {
             VStack(spacing: 10) {
-                Picker("Hat", selection: $preferences.snowmanAppearance.hat) {
+                Picker("Hat", selection: $preferences.scene.snowmanAppearance.hat) {
                     ForEach(SnowmanColor.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                Picker("Scarf", selection: $preferences.snowmanAppearance.scarf) {
+                Picker("Scarf", selection: $preferences.scene.snowmanAppearance.scarf) {
                     ForEach(SnowmanColor.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 HStack {
                     Text("Size")
-                    Slider(value: $preferences.snowmanAppearance.scale, in: 0.6...1.5).accessibilityLabel("Size")
-                    Text("\(Int(preferences.snowmanAppearance.scale * 100))%")
+                    Slider(value: $preferences.scene.snowmanAppearance.scale, in: 0.6...1.5).accessibilityLabel("Size")
+                    Text("\(Int(preferences.scene.snowmanAppearance.scale * 100))%")
                         .monospacedDigit().frame(width: 42, alignment: .trailing)
                 }
                 SnowmanPositionEditor(preferences: preferences, screens: screens)

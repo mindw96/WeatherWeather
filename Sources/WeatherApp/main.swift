@@ -210,6 +210,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @MainActor func selectMode(_ mode: WeatherMode) {
         _ = try? actions.perform(.choose(mode.choice))
     }
+    @MainActor @objc func selectScene(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String,
+              let preset = preferences.presets.first(where: { $0.id.uuidString == id }) else { return }
+        actions.apply(preset)
+    }
+
     @objc func togglePause() { preferences.paused.toggle() }
     @objc func hideEffects(_ sender: NSMenuItem) {
         if let length = PauseLength(rawValue: sender.tag) { preferences.pause(length) }
@@ -229,6 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 let view = SettingsView(pane: pane, preferences: preferences, updater: updater, weather: weather,
                                         login: login, shortcuts: shortcuts,
                                         rendersSnapshot: CommandLine.arguments.contains("--render-previews"),
+                                        selectScene: { [weak self] in self?.actions.apply($0) },
                                         selectMode: { [weak self] in self?.selectMode($0) }) { [weak self] in
                     self?.overlays?.clear()
                 }
@@ -290,8 +297,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
 extension AppDelegate: NSMenuDelegate {
     @MainActor func menuNeedsUpdate(_ menu: NSMenu) {
-        let countdownTag = 27301
-        if let old = menu.item(withTag: countdownTag) { menu.removeItem(old) }
+        let countdownTag = 27301, summaryTag = 27302, favoritesTag = 27303
+        for tag in [countdownTag, summaryTag, favoritesTag] {
+            if let old = menu.item(withTag: tag) { menu.removeItem(old) }
+        }
+        if !preferences.presets.isEmpty {
+            let favorites = menu.insertItem(withTitle: String(localized: "Favorite scenes"), action: nil, keyEquivalent: "", at: 2)
+            favorites.tag = favoritesTag
+            let list = NSMenu()
+            for preset in preferences.presets {
+                let item = list.addItem(withTitle: preset.name, action: #selector(selectScene(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = preset.id.uuidString
+                item.image = NSImage(systemSymbolName: preset.scene.mode.symbol, accessibilityDescription: nil)
+                item.state = preferences.scene == preset.scene ? .on : .off
+            }
+            favorites.submenu = list
+        }
+        if let summary = weather.summary {
+            menu.insertItem(withTitle: summary, action: nil, keyEquivalent: "", at: 1).tag = summaryTag
+        }
         guard let deadline = actions.countdown else { return }
         let minutes = max(1, Int(ceil(deadline.end.timeIntervalSinceNow / 60)))
         let title: String

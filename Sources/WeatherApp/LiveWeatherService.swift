@@ -16,6 +16,8 @@ final class LiveWeatherService: ObservableObject {
     @Published private(set) var searchError: String?
     @Published private(set) var lastUpdated: Date?
     @Published private(set) var manualUntil: Date?
+    @Published private(set) var adjustments = LiveWeatherAdjustments()
+    @Published private(set) var summary: String?
 
     private let networkEnabled: Bool
     private let session: URLSession
@@ -26,6 +28,7 @@ final class LiveWeatherService: ObservableObject {
     private var enabled = false
     private var city: WeatherCity?
     private var fallback: WeatherMode = .snow
+    private var options = LiveWeatherOptions()
     private var snapshot: LiveWeatherSnapshot?
     private var lastError: String?
     private var lastCompletion: Date?
@@ -75,6 +78,12 @@ final class LiveWeatherService: ObservableObject {
             .sink { [weak self] _ in
                 Task { @MainActor in self?.tick(); self?.scheduleManualEnd() }
             }
+    }
+
+    func updateOptions(_ options: LiveWeatherOptions) {
+        guard self.options != options else { return }
+        self.options = options
+        evaluate()
     }
 
     func configure(enabled: Bool, city: WeatherCity?, fallback: WeatherMode) {
@@ -311,9 +320,30 @@ final class LiveWeatherService: ObservableObject {
         self.timer = timer
     }
 
+    private func menuSummary(_ current: LiveWeatherSnapshot?) -> String? {
+        guard options.showSummary, enabled, networkEnabled, let city else { return nil }
+        var parts = [city.name]
+        if let current {
+            parts.append(current.conditionDescription)
+            if let value = current.temperature { parts.append("\(Int(value.rounded()))°C") }
+            if lastError != nil { parts.append(String(localized: "Last known", table: "LiveWeather")) }
+            parts.append(current.observedAt.formatted(date: .omitted, time: .shortened))
+        } else {
+            parts.append(lastError == nil && snapshot == nil
+                         ? String(localized: "Checking weather…", table: "LiveWeather")
+                         : String(localized: "Weather unavailable", table: "LiveWeather"))
+        }
+        return parts.joined(separator: " · ")
+    }
+
     private func evaluate() {
         let time = now()
         if let until = manualUntil, until <= time { clearManualOverride() }
+        let current = snapshot.flatMap { $0.isFresh(at: time) ? $0 : nil }
+        let values = manualUntil == nil ? current?.adjustments(for: options) ?? .init() : LiveWeatherAdjustments()
+        if adjustments != values { adjustments = values }
+        let line = menuSummary(current)
+        if summary != line { summary = line }
         guard enabled else {
             status = String(localized: "Live Weather is off.", table: "LiveWeather")
             return
@@ -330,16 +360,17 @@ final class LiveWeatherService: ObservableObject {
             status = String(localized: "Checking the weather. Keeping your last effect for now.", table: "LiveWeather")
             return
         }
-        if let mode = LiveWeatherPolicy.mode(snapshot: snapshot, fallback: fallback, now: time, manualUntil: manualUntil),
+        if let mode = LiveWeatherPolicy.mode(snapshot: current, fallback: fallback, now: time, manualUntil: manualUntil,
+                                             options: options),
            mode != lastAppliedMode {
             lastAppliedMode = mode
             onMode(mode)
         }
         if manualUntil != nil {
             status = String(localized: "Your chosen effect stays on for 30 minutes.", table: "LiveWeather")
-        } else if let snapshot, snapshot.isFresh(at: time) {
+        } else if let current {
             status = lastError == nil
-                ? String(localized: "\(snapshot.conditionDescription) · Live Weather is on.", table: "LiveWeather")
+                ? String(localized: "\(current.conditionDescription) · Live Weather is on.", table: "LiveWeather")
                 : String(localized: "Connection delayed. Using the last known weather.", table: "LiveWeather")
         } else if let lastError {
             status = String(localized: "\(lastError) Using the default effect.", table: "LiveWeather")
@@ -354,9 +385,10 @@ final class LiveWeatherService: ObservableObject {
         var components = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         components.queryItems = [URLQueryItem(name: "latitude", value: String(city.latitude)),
                                  URLQueryItem(name: "longitude", value: String(city.longitude)),
-                                 URLQueryItem(name: "current", value: "weather_code,rain,showers,snowfall"),
+                                 URLQueryItem(name: "current", value: "weather_code,rain,showers,snowfall,is_day,temperature_2m,wind_speed_10m,wind_direction_10m"),
+                                 URLQueryItem(name: "wind_speed_unit", value: "ms"),
                                  URLQueryItem(name: "timeformat", value: "unixtime"),
-                                 URLQueryItem(name: "timezone", value: "GMT"),
+                                 URLQueryItem(name: "timezone", value: "auto"),
                                  URLQueryItem(name: "forecast_days", value: "1")]
         return components.url!
     }

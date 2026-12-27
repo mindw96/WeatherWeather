@@ -163,3 +163,16 @@
 "On battery" = "배터리 사용 시";
 "Hide effects" = "효과 숨기기";
 "Paused on battery" = "배터리 사용 중 자동 정지";
+
+"Favorite scenes" = "즐겨찾는 장면";
+"Scene name" = "장면 이름";
+"Save scene…" = "장면 저장…";
+"Save scene" = "장면 저장";
+"Rename" = "이름 변경";
+"Delete" = "삭제";
+"Cancel" = "취소";
+"Save" = "저장";
+"Delete scene?" = "장면을 삭제할까요?";
+"Use a unique name of up to 48 characters." = "다른 장면과 겹치지 않는 이름을 48자 이내로 입력하세요.";
+"Live Weather controls the dimmed sliders and direction." = "흐리게 표시된 항목은 실제 날씨에 맞춰 자동으로 조절됩니다.";
+"This scene and changes to it last until Live Weather resumes." = "실제 날씨 연동이 재개될 때까지 이 장면과 변경 사항이 적용됩니다.";

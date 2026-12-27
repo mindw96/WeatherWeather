@@ -46,7 +46,7 @@ struct SnowmanPositionEditor: View {
 
     private func editor(for screen: NSScreen) -> some View {
         let key = SnowmanOverlay.positionKey(for: screen)
-        let appearance = preferences.snowmanAppearance
+        let appearance = preferences.scene.snowmanAppearance
         let initial = SnowmanOverlay.defaultFrame(in: screen.frame, appearance: appearance)
         let reset = SnowmanPosition.normalized(frame: initial, in: screen.frame) ?? SnowmanPosition(x: 1, y: 0)
         let position = preferences.snowmanPosition(for: key) ?? reset

@@ -36,12 +36,12 @@ final class SnowmanOverlay: NSObject {
         self.screen = screen
         self.preferences = preferences
         displayID = Self.positionKey(for: screen)
-        let initial = Self.defaultFrame(in: screen.frame, appearance: preferences.snowmanAppearance)
+        let initial = Self.defaultFrame(in: screen.frame, appearance: preferences.scene.snowmanAppearance)
         let frame = preferences.snowmanPosition(for: displayID)?.frame(in: screen.frame, size: initial.size) ?? initial
         panel = SnowmanPanel(contentRect: frame)
         view = SnowmanView(frame: CGRect(origin: .zero, size: frame.size))
         super.init()
-        view.snowmanAppearance = preferences.snowmanAppearance
+        view.snowmanAppearance = preferences.scene.snowmanAppearance
         panel.contentView = view
         pan.isEnabled = false
         pan.allowedTouchTypes = .direct
@@ -170,7 +170,7 @@ final class SnowmanOverlay: NSObject {
     func endDrag() {
         guard isDragging else { return }
         isDragging = false
-        view.setHeld(false, dust: panel.frame != dragFrame && preferences.accumulation && preferences.movementReactionEnabled)
+        view.setHeld(false, dust: panel.frame != dragFrame && preferences.scene.accumulation && preferences.scene.movementReactionEnabled)
         dragOrigin = nil
         dragFrame = nil
         if let position = SnowmanPosition.normalized(frame: panel.frame, in: screen.frame) {

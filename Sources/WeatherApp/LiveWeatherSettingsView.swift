@@ -6,15 +6,13 @@ struct LiveWeatherSettingsView: View {
     @Binding var enabled: Bool
     @Binding var city: WeatherCity?
     @Binding var fallback: WeatherMode
+    @Binding var options: LiveWeatherOptions
     @State private var query = ""
 
     var body: some View {
         GroupBox(String(localized: "Live Weather", table: "LiveWeather")) {
             VStack(alignment: .leading, spacing: 10) {
-                Toggle(isOn: $enabled) {
-                    Text(String(localized: "Match effects to the weather", table: "LiveWeather"))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                switchRow(String(localized: "Match effects to the weather", table: "LiveWeather"), isOn: $enabled)
                 Text(String(localized: "Checks every 15 minutes and retries sooner after a connection failure. Open-Meteo receives your search terms and city coordinates. Your location is never requested.", table: "LiveWeather"))
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -53,11 +51,6 @@ struct LiveWeatherSettingsView: View {
                         }
                         .buttonStyle(.bordered)
                     }
-                    Picker(String(localized: "When it’s dry", table: "LiveWeather"), selection: $fallback) {
-                        ForEach(WeatherMode.allCases, id: \.self) { mode in
-                            Text(mode.title).tag(mode)
-                        }
-                    }
                     Text(service.status).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let date = service.lastUpdated {
@@ -68,6 +61,7 @@ struct LiveWeatherSettingsView: View {
                         HStack { weatherActions }
                         VStack(alignment: .leading) { weatherActions }
                     }
+                    weatherOptions
                     Text(String(localized: "A manually selected effect lasts 30 minutes. If the connection drops, the last weather reading applies for up to an hour before the default effect returns.", table: "LiveWeather"))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -82,6 +76,36 @@ struct LiveWeatherSettingsView: View {
             }
             .padding(9)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private var weatherOptions: some View {
+        Divider()
+        switchRow(String(localized: "Show city and weather in the menu", table: "LiveWeather"), isOn: $options.showSummary)
+        switchRow(String(localized: "Match intensity to rain and snow", table: "LiveWeather"), isOn: $options.followPrecipitation)
+        switchRow(String(localized: "Match wind speed", table: "LiveWeather"), isOn: $options.followWindSpeed)
+        switchRow(String(localized: "Match wind direction", table: "LiveWeather"), isOn: $options.followWindDirection)
+        Divider()
+        switchRow(String(localized: "Use day and night effects when dry", table: "LiveWeather"), isOn: $options.useDayNight)
+        if options.useDayNight {
+            dryEffect(String(localized: "Day", table: "LiveWeather"), selection: $options.dayMode)
+            dryEffect(String(localized: "Night", table: "LiveWeather"), selection: $options.nightMode)
+        }
+        Picker(options.useDayNight ? String(localized: "If weather is unavailable", table: "LiveWeather")
+                                   : String(localized: "When it’s dry", table: "LiveWeather"), selection: $fallback) {
+            ForEach(WeatherMode.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
+        }
+    }
+
+    private func switchRow(_ title: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) { Text(title).frame(maxWidth: .infinity, alignment: .leading) }
+    }
+
+    private func dryEffect(_ title: String, selection: Binding<WeatherMode?>) -> some View {
+        Picker(title, selection: selection) {
+            Text(String(localized: "By season", table: "LiveWeather")).tag(nil as WeatherMode?)
+            ForEach(WeatherMode.allCases, id: \.self) { mode in Text(mode.title).tag(Optional(mode)) }
         }
     }
 

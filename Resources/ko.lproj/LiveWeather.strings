@@ -35,3 +35,15 @@
 "A manually selected effect lasts 30 minutes. If the connection drops, the last weather reading applies for up to an hour before the default effect returns." = "직접 효과를 고르면 30분 동안 유지합니다. 날씨 연결이 끊기면 최근 값을 최대 1시간 유지한 뒤 기본 효과로 돌아갑니다.";
 "Weather data from" = "날씨 데이터:";
 "· adapted for effects ·" = "· 효과로 변환 ·";
+"Last known" = "최근 정보";
+"Checking weather…" = "날씨 확인 중…";
+"Weather unavailable" = "날씨 정보 없음";
+"Show city and weather in the menu" = "메뉴에 도시와 날씨 표시";
+"Match intensity to rain and snow" = "실제 강수량에 맞춰 내리는 양 조절";
+"Match wind speed" = "실제 풍속에 맞춰 바람 세기 조절";
+"Match wind direction" = "실제 풍향에 맞춰 바람 방향 조절";
+"Use day and night effects when dry" = "비·눈이 없을 때 낮과 밤에 따라 효과 바꾸기";
+"Day" = "낮";
+"Night" = "밤";
+"If weather is unavailable" = "날씨 정보가 없을 때";
+"By season" = "계절에 따라";
