@@ -1,19 +1,19 @@
 # Window Weather
 
-[한국어](README.md) · [Get help](docs/SUPPORT.en.md) · [Privacy](docs/PRIVACY.en.md) · [Release notes](docs/releases/1.2.0/RELEASE_NOTES.en.md)
+[한국어](README.md) · [Get help](docs/SUPPORT.en.md) · [Privacy](docs/PRIVACY.en.md) · [Release notes](docs/releases/1.4.0/RELEASE_NOTES.en.md)
 
 Snow settles on the top edge of a Finder window. Move it, and a little snow falls off. Bring another window forward, and it covers the snow behind it.
 
-Window Weather adds eight animated effects to the windows you already use on your Mac. It works offline without an account. Version 1.2.0 supports English and Korean (쌓임쌓임).
+Window Weather adds eight animated effects to the windows you already use on your Mac. It works offline without an account. Version 1.4.0 supports English and Korean (쌓임쌓임).
 
 ## Install
 
-Window Weather runs on macOS 14 or later on Apple silicon and Intel Macs. The [GitHub release of 1.2.0 (build 23)](https://github.com/mindw96/WeatherWeather/releases/tag/v1.2.0) is signed and notarized.
+Window Weather runs on macOS 14 or later on Apple silicon and Intel Macs. The [GitHub release of 1.4.0 (build 28)](https://github.com/mindw96/WeatherWeather/releases/tag/v1.4.0) is signed and notarized.
 
 | Source | Install | Update |
 | --- | --- | --- |
 | [Mac App Store](https://apps.apple.com/app/id6833310691) | Open the listing in your region and install the app. | Use the App Store. |
-| [GitHub Releases](https://github.com/mindw96/WeatherWeather/releases/latest) | Download the [universal DMG](https://github.com/mindw96/WeatherWeather/releases/download/v1.2.0/WindowWeather-1.2.0-macOS-universal.dmg) and drag the app to Applications. If you prefer the [universal ZIP](https://github.com/mindw96/WeatherWeather/releases/download/v1.2.0/WindowWeather-1.2.0-macOS-universal.zip), unzip it and move `WindowWeather.app` to Applications. | Choose **Check for Updates…** or leave automatic checks enabled. Sparkle checks daily and lets you choose when to install. |
+| [GitHub Releases](https://github.com/mindw96/WeatherWeather/releases/latest) | Download the [universal DMG](https://github.com/mindw96/WeatherWeather/releases/download/v1.4.0/WindowWeather-1.4.0-macOS-universal.dmg) and drag the app to Applications. If you prefer the [universal ZIP](https://github.com/mindw96/WeatherWeather/releases/download/v1.4.0/WindowWeather-1.4.0-macOS-universal.zip), unzip it and move `WindowWeather.app` to Applications. | Choose **Check for Updates…** or leave automatic checks enabled. Sparkle checks daily and lets you choose when to install. |
 
 For updates, stick with the source you installed from. The `-update.zip` file and `appcast.xml` on GitHub are for Sparkle.
 
@@ -24,7 +24,7 @@ For updates, stick with the source you installed from. The `-update.zip` file an
 3. In **Displays**, click a numbered screen in the layout or use its switch in the list. You can keep the active window clear, exclude specific apps, and set a separate rule for accumulation on full-screen windows.
 4. At the bottom of any tab, choose **Pause** or **Resume**. The eraser clears what has settled. Close settings to keep the effect running. Click the Dock icon to reopen settings. Press **⌘Q** while Window Weather is active to quit.
 
-Before a meeting, choose **General → Hide for 30 Minutes**. To end the break early, choose **Show Now**. Both actions are available in Shortcuts alongside **Change Effect** and **Resume Live Weather**. On macOS 27.3 or later, you can add buttons to Control Center and turn on Live Activities to see the remaining time.
+Before a meeting, choose **General → Hide effects → 30 Minutes**. To end the break early, choose **Show Now**. Both actions are available in Shortcuts alongside **Change Effect** and **Resume Live Weather**. On macOS 27.3 or later, you can add buttons to Control Center and turn on Live Activities to see the remaining time.
 
 ## Match the weather in a city
 
@@ -32,9 +32,7 @@ Before a meeting, choose **General → Hide for 30 Minutes**. To end the break e
 
 Window Weather sends your search term, the language for search results, and the chosen city’s coordinates to [Open-Meteo](https://open-meteo.com/). The app translates weather data into visual effects under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It does not request your Mac’s location or screen recording permission. [Read how your data is handled](docs/PRIVACY.en.md).
 
-## Try the 1.4.0 development build
-
-The [build 28 plan](docs/releases/1.4.0/PLAN.md) covers the development branch. The public download above is still 1.2.0.
+## What’s new in 1.4.0
 
 - **Effects** offers three contrast levels and **Save scene…**. A scene stores effect, intensity, wind, accumulation, reactions, and snowman visibility and styling. Apply, rename or delete it in **Favorite scenes**. With Live Weather enabled, the whole scene overrides automatic settings for 30 minutes.
 - **Displays** lets you scale intensity and allow the snowman per display. At 60% intensity and a 50% display scale, the result is 30%.

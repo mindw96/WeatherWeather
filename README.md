@@ -4,7 +4,7 @@
 
 macOS의 창 위에 눈·비·낙엽·벚꽃·비눗방울·색종이·반딧불·별가루를 표시하는 작은 앱입니다. 창의 윗변에 효과가 내려앉고, 창과 바람에 반응합니다. Dock과 메뉴 막대에서 설정을 열 수 있습니다. 회원가입·로그인 없이 사용하며 수동 효과는 인터넷 없이 동작합니다. 선택형 실제 날씨 연동과 업데이트 확인·다운로드에는 인터넷을 사용합니다.
 
-**최신 직접 배포 버전 1.2.0 · 빌드 23**부터 한국어와 영어를 지원합니다. 효과를 한눈에 보고 화면 배치도에서 모니터를 선택할 수 있습니다. 어느 설정 탭에서든 효과를 잠시 멈추거나 쌓인 흔적을 지울 수 있습니다. [변경 안내](docs/releases/1.2.0/RELEASE_NOTES.ko.md) · [검증 기록](docs/releases/1.2.0/VALIDATION.md)
+**최신 직접 배포 버전 1.4.0 · 빌드 28**은 한국어와 영어를 지원합니다. 효과를 한눈에 보고 화면 배치도에서 모니터를 선택할 수 있습니다. 어느 설정 탭에서든 효과를 잠시 멈추거나 쌓인 흔적을 지울 수 있습니다. [변경 안내](docs/releases/1.4.0/RELEASE_NOTES.ko.md) · [검증 기록](docs/releases/1.4.0/VALIDATION.md)
 
 Mac 버전의 완성도와 기능을 먼저 다듬은 뒤 Windows로 확장합니다. 현재 Windows 실행 파일은 제공하지 않습니다.
 
@@ -23,8 +23,6 @@ Mac 버전의 완성도와 기능을 먼저 다듬은 뒤 Windows로 확장합�
 
 ### 1.4.0 빌드 28에서 사용해 보기
 
-아래 기능은 [개발 브랜치](docs/releases/1.4.0/PLAN.md)에 있습니다. 위 다운로드 링크는 기존 공개판입니다.
-
 - **효과**에서 기본, 밝은 배경용, 높은 대비를 비교한 뒤 **장면 저장…**을 누르세요. 효과, 내리는 양, 바람, 쌓임, 움직임 반응, 눈사람 표시와 꾸미기가 함께 저장됩니다. **즐겨찾는 장면**에서 적용하거나 이름을 바꾸고 삭제할 수 있습니다. 실제 날씨 연동 중에는 장면 전체를 30분만 사용합니다.
 - **디스플레이**에서 강도 배율과 눈사람 허용을 조절합니다. 전체 강도 60%에 화면 배율 50%면 해당 화면은 30%입니다. 배터리 절약까지 켜면 15%입니다. 모니터별 효과 종류는 같습니다.
 - **실제 날씨**에서 강수량, 풍속, 풍향 연동을 각각 선택합니다. 비나 눈이 없으면 도시 기준 낮과 밤의 효과를 고르거나 계절에 맡길 수 있습니다. 도시는 메뉴에 표시하도록 선택할 때만 기온과 함께 나타납니다.
@@ -34,13 +32,13 @@ Mac 버전의 완성도와 기능을 먼저 다듬은 뒤 Windows로 확장합�
 
 소스와 배포는 [mindw96/WeatherWeather](https://github.com/mindw96/WeatherWeather) 저장소를 사용합니다. macOS 14 이상용 Apple Silicon·Intel 통합 앱을 제공합니다.
 
-**1.2.0 다운로드** [DMG](https://github.com/mindw96/WeatherWeather/releases/download/v1.2.0/WindowWeather-1.2.0-macOS-universal.dmg) · [앱만 담은 ZIP](https://github.com/mindw96/WeatherWeather/releases/download/v1.2.0/WindowWeather-1.2.0-macOS-universal.zip) · [릴리스 안내](https://github.com/mindw96/WeatherWeather/releases/tag/v1.2.0). 앱과 DMG 모두 서명·공증된 직접 배포판이며 Sparkle 업데이트 확인을 포함합니다.
+**1.4.0 다운로드** [DMG](https://github.com/mindw96/WeatherWeather/releases/download/v1.4.0/WindowWeather-1.4.0-macOS-universal.dmg) · [앱만 담은 ZIP](https://github.com/mindw96/WeatherWeather/releases/download/v1.4.0/WindowWeather-1.4.0-macOS-universal.zip) · [릴리스 안내](https://github.com/mindw96/WeatherWeather/releases/tag/v1.4.0). 앱과 DMG 모두 서명·공증된 직접 배포판이며 Sparkle 업데이트 확인을 포함합니다.
 
 DMG를 열고 앱을 옆의 `Applications` 폴더로 끌어 옮긴 다음 응용 프로그램 폴더에서 실행해 주세요. ZIP에는 앱 하나만 들어 있습니다. 한국어 환경의 표시 이름은 **쌓임쌓임**, 파일 이름은 `WindowWeather.app`입니다. 설치 후 Finder에서 DMG를 꺼내셔도 됩니다.
 
 직접 배포판에 포함된 [Sparkle 2.10.1](https://github.com/sparkle-project/Sparkle/releases/tag/2.10.1)이 새 버전을 하루에 한 번 확인합니다. 설정의 **자동 업데이트 확인**에서 끌 수 있고, 설정창·앱 메뉴·메뉴 막대의 **업데이트 확인…**으로 직접 확인할 수 있습니다. 다운로드·설치는 사용자가 선택합니다. 0.5.0부터 앱 안에서 업데이트할 수 있습니다. 0.4.0 이하를 사용한다면 위의 DMG나 ZIP으로 설치하세요.
 
-`./script/release.sh`는 통합 Release 빌드 → Developer ID 서명 → 앱·DMG 공증 → 티켓 첨부 → Sparkle 업데이트 서명·검증 → 체크섬 생성을 진행합니다. 1.2.0 빌드 23의 파일은 `dist/releases/1.2.0-build23/`에 있습니다. 자세한 내용은 [검증 기록](docs/releases/1.2.0/VALIDATION.md)을 참고하세요. 중단 후에는 `--resume`으로 같은 제출을 이어갑니다. [배포 절차](docs/RELEASING.md)
+`./script/release.sh`는 통합 Release 빌드 → Developer ID 서명 → 앱·DMG 공증 → 티켓 첨부 → Sparkle 업데이트 서명·검증 → 체크섬 생성을 진행합니다. 1.4.0 빌드 28의 파일은 `dist/releases/1.4.0/`에 있습니다. 자세한 내용은 [검증 기록](docs/releases/1.4.0/VALIDATION.md)을 참고하세요. 중단 후에는 `--resume`으로 같은 제출을 이어갑니다. [배포 절차](docs/RELEASING.md)
 
 ## 개발 버전 실행하기
 
@@ -68,7 +66,7 @@ SwiftPM의 중첩 샌드박스가 막히는 경우에만 `WEATHER_DISABLE_SWIFTP
 
 ## 사용하기
 
-1.2.0에서는 설정을 **효과**, **디스플레이**, **실제 날씨**, **일반** 네 탭으로 나눴습니다. 어느 탭에서든 아래쪽의 **잠시 멈추기**와 **다시 내리기**로 표시를 제어할 수 있습니다. 지우개 버튼은 쌓인 흔적만 지웁니다.
+1.4.0에서는 설정을 **효과**, **디스플레이**, **실제 날씨**, **일반** 네 탭으로 나눴습니다. 어느 탭에서든 아래쪽의 **잠시 멈추기**와 **다시 내리기**로 표시를 제어할 수 있습니다. 지우개 버튼은 쌓인 흔적만 지웁니다.
 
 **효과** 탭에서 여덟 가지 효과 중 하나를 고르고 **내리는 양**, **바람 방향**, **바람 세기**, 누적 여부를 조절합니다. **가운데(없음)**는 저장된 세기를 보존하고 바람만 멈춥니다. 바람 세기 0%도 바람의 영향을 끕니다. 효과나 바람을 바꾸면 미리보기에서 확인할 수 있습니다.
 
@@ -121,7 +119,7 @@ SwiftPM의 중첩 샌드박스가 막히는 경우에만 `WEATHER_DISABLE_SWIFTP
 
 - **WeatherCore:** 플랫폼 창 API와 분리된 여덟 효과의 시뮬레이션, 곡면·가림·누적·화면 간 전달, 전체 화면 정책, 눈사람 위치, 실제 날씨 응답 검증과 전환 규칙입니다.
 - **WeatherApp:** AppKit 투명 오버레이·창 추적, SwiftUI 설정, 단축키·자동 시작, 날씨 통신과 Sparkle 업데이트를 연결합니다. 일반 날씨 패널은 클릭을 통과시키며 눈사람의 보이는 몸체만 드래그 입력을 받습니다. 일반 상태 30Hz·저전력 상태 20Hz로 애니메이션을 갱신합니다.
-- **검증:** 결정적 단위 테스트·오프스크린 그림 검사·네이티브 테스트 창·공개 샘플 API 점검을 구분합니다. [1.2.0 직접 배포 검증](docs/releases/1.2.0/VALIDATION.md)과 [PLAN.md](PLAN.md)에 완료 여부를 기록합니다.
+- **검증:** 결정적 단위 테스트·오프스크린 그림 검사·네이티브 테스트 창·공개 샘플 API 점검을 구분합니다. [1.4.0 직접 배포 검증](docs/releases/1.4.0/VALIDATION.md)과 [PLAN.md](PLAN.md)에 완료 여부를 기록합니다.
 
 실제 입력·다양한 앱의 겹침·Mission Control·Spaces·전체 화면·모니터 배율 조합·잠자기 복귀는 별도 실사용 확인 대상입니다. API의 한 번 성공이나 테스트 이미지가 모든 데스크톱 환경의 동작을 보장하지 않습니다. Dock 위 적설과 번개는 포함하지 않습니다.
 
